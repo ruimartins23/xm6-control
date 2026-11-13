@@ -2,7 +2,7 @@
 
 **A native macOS app for the Sony WH-1000XM6.** Control noise cancelling, ambient sound, equalizer, listening modes, and multipoint directly from your Mac. No Sony app required, no Electron, no cloud: just Swift, SwiftUI, and a direct Bluetooth connection to your headphones.
 
-> Sony ships its Sound Connect companion app for iOS and Android, but not for macOS. This project fills that gap with a first-class Mac experience: a Liquid Glass interface, a menu bar panel, and a floating desktop widget, all speaking Sony's native headphone protocol over Bluetooth RFCOMM.
+> Sony ships its Sound Connect companion app for iOS and Android, but not for macOS. This project fills that gap with a first-class Mac experience: a Liquid Glass interface, a menu bar panel, and a WidgetKit widget for the desktop and Notification Center, all speaking Sony's native headphone protocol over Bluetooth RFCOMM.
 
 <p align="center">
   <img src="docs/screenshot.png" alt="XM6 Control dashboard showing ambient sound control, listening mode, equalizer, speak-to-chat and wearing detection" width="450">
@@ -18,7 +18,8 @@
 | Listening Mode (Standard / Background Music / Cinema) | ✅ including BGM room size (My Room / Living Room / Cafe) |
 | Equalizer presets (Off, Heavy, Clear, Hard, Soft, Custom) | ✅ XM6-native preset codes |
 | Custom equalizer | ✅ ten band faders, written live as you drag |
-| Equalizer profiles | ✅ save as many named curves as you like and switch between them, from the window or the menu bar |
+| Equalizer profiles | ✅ save, rename, update and switch named curves from the window or menu bar |
+| Open at login | ✅ system-managed switch in Settings |
 | Battery level + charging status | ✅ live updates |
 | Multipoint device list with names | ✅ shows all connected devices |
 | Playback source switching ("Play here") | ✅ one click |
@@ -26,9 +27,8 @@
 | Wearing detection (pause when taken off) | ✅ |
 | Automatic power off | ✅ |
 | Menu bar quick controls | ✅ full control without opening the app |
-| Floating desktop widget | ✅ draggable, all-Spaces, remembers position |
+| Desktop & Notification Center widget | ✅ WidgetKit, small, medium and large: battery, noise control, listening mode and equalizer |
 | Menu-bar-only mode | ✅ optional, hides the Dock icon; on by choice, not by default |
-| Open at login | ✅ one switch in Settings |
 | Light and dark appearance | ✅ every surface tone resolves per system appearance |
 | Adaptive layout | ✅ two columns in a wide window, one in a narrow one |
 
@@ -36,53 +36,48 @@ The app is **event-driven**: 0% CPU at idle, no polling, negligible battery impa
 
 ## Requirements
 
-- macOS 13+ (Liquid Glass styling on macOS 26+, graceful fallback below)
-- Xcode Command Line Tools (`xcode-select --install`). Full Xcode is not required
+- macOS 26+ (built and tested on macOS 27)
+- Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). A widget extension can only be built by `xcodebuild`. With just the Command Line Tools, `swift build` still builds the app without the widget
 - A Sony WH-1000XM6 paired in **System Settings → Bluetooth**
 
-## Install
-
-Build the installer:
+## Build & Run
 
 ```sh
-git clone https://github.com/ruimartins23/xm6-control.git
+git clone <this-repo>
 cd xm6-control
-./Scripts/make_dmg.sh
-```
-
-That produces `dist/XM6-Control-1.0.dmg`. Open it and drag **XM6 Control** onto the **Applications** shortcut, the same way you would install any Mac app. To have it start with your Mac, turn on **Open at login** in Settings (⌘,).
-
-On first launch macOS asks for Bluetooth permission. Click **Allow**. Make sure the headphones are powered on and connected as an audio device before hitting **Try Again** if the first connection races.
-
-### Opening a copy someone else built
-
-The app is signed, but not with an Apple Developer ID or notarized by Apple, so on another Mac the first open of a downloaded copy is blocked with a warning that Apple can't check it. To allow it once:
-
-- **macOS 15 and later:** try to open the app, then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
-- **macOS 13 and 14:** Control-click the app in Applications, choose **Open**, then **Open** again.
-
-You only need to do this the first time. Building it yourself with the steps above avoids the warning entirely, since macOS only checks apps that were downloaded.
-
-## Build & Run (development)
-
-```sh
 ./Scripts/build_app.sh
 open ".build/XM6 Control.app"
 ```
 
-The script builds with SwiftPM, packages a double-clickable `.app`, generates the app icon, and signs the bundle. `make_dmg.sh` runs it for you, then packages a clean, strictly verified copy of the result.
+That's it. The script generates the Xcode project, builds the app with its widget extension, generates the app icon, and signs the bundle. Drag `XM6 Control.app` to `/Applications` if you want it permanent, and turn on **Open at login** in Settings (⌘,) to start it when you log in.
+
+On first launch macOS asks for Bluetooth permission. Click **Allow**. Make sure the headphones are powered on and connected as an audio device before hitting **Try Again** if the first connection races.
 
 ### Window or menu bar
 
+<p align="center">
+  <img src="docs/menu-bar.png" alt="The menu bar panel with noise control, listening mode and equalizer" width="330">
+</p>
+
 By default XM6 Control behaves like a normal Mac app: a Dock icon, and a window when you open it. The menu bar panel is always there too, so quick changes never need the window.
 
-If you would rather it stay out of the way entirely, turn on **Show only in the menu bar** in Settings (⌘,). That drops the Dock icon and the app-switcher entry, and the menu bar panel becomes the whole interface. The same option lives in that panel, so unticking it brings the window and Dock icon back.
+If you would rather it stay out of the way entirely, turn on **Show only in the menu bar** in Settings (⌘,). That drops the Dock icon and the app-switcher entry, and the menu bar panel becomes the whole interface. The panel's gear button opens the same Settings window, so turning it off brings the window and Dock icon back.
 
 ### Equalizer profiles
 
-The headphones hold a single custom curve. Profiles live in the app instead, so you can keep as many as you want: applying one writes its curve into that slot. Shape a curve with the faders (or start from any preset), click **Save Current…**, and give it a name. Right-click a profile to rename it, overwrite it with the current curve, or delete it. Profiles also appear in the equalizer menu of the menu bar panel.
+Use **Save Current…** in Sound to save the curve reported by the headphones. Click a profile to apply it, or use its menu to rename, update or delete it. Profiles are stored on this Mac and can also be applied from the menu bar equalizer menu. Applying one replaces the headphones' single custom curve. Bass Boost, Vocal and Treble Boost are included as starting points.
 
-Three starters are included (Bass Boost, Vocal, Treble Boost). They are broad tilts shaped by band position, since the headphones don't publish each band's centre frequency; delete them if you don't want them, and they stay deleted.
+### Widget
+
+<p align="center">
+  <img src="docs/widgets.png" alt="Small, medium and large XM6 widgets on the desktop" width="720">
+</p>
+
+Right-click the desktop (or open Notification Center) and choose **Edit Widgets**, then pick **XM6 Control**. The small widget shows battery and the noise mode with three buttons. The medium one adds the product shot and a listening mode switch. The large one adds the equalizer presets.
+
+The widget runs in its own sandbox and can't hold the Bluetooth connection, so the app has to be running: it writes the current state to `~/Library/Application Support/XM6 Control/Widget/`, and the widget's buttons drop a command there that the app carries out. An app-group container would be the usual channel, but macOS keeps an ad-hoc-signed app out of one, so this needs no paid developer account.
+
+To work on the interface without the headphones, launch with `--demo`: it fills in a connected state and sends nothing over Bluetooth. Add `--dark` to force the dark appearance.
 
 ### Avoiding permission re-prompts across rebuilds
 
@@ -102,7 +97,7 @@ The menu bar icon is drawn rather than taken from the photo. A menu bar image ha
 
 ## Architecture
 
-Two SwiftPM targets, cleanly separated:
+The library, the app and the widget are separate targets:
 
 ```
 Sources/
@@ -117,16 +112,19 @@ Sources/
 │   ├── RFCOMMConnection.swift  #   IOBluetooth RFCOMM channel management
 │   ├── HeadphonesController.swift # Session orchestration, ACK/sequence, state
 │   └── ProtocolLog.swift       #   Optional hex-dump debug log
-└── XM6Control/                 # SwiftUI app
-    ├── XM6ControlApp.swift     #   Main window + menu bar extra + desktop widget
-    └── Views/                  #   Dashboard cards, compact controls, widget
+├── XM6Shared/                  # State and commands shared by the app and the widget
+├── XM6Control/                 # SwiftUI app
+│   ├── XM6ControlApp.swift     #   Main window + menu bar extra + Settings
+│   ├── WidgetBridge.swift      #   Publishes state to the widget, runs its commands
+│   └── Views/                  #   Dashboard sections, menu bar panel, Settings
+└── XM6Widget/                  # WidgetKit extension (built by xcodebuild via project.yml)
 ```
 
 ### Protocol notes
 
 The XM6 speaks Sony's proprietary MDR protocol over RFCOMM (service UUID `96CC203E-5068-46ad-B32D-E316F5E069BA`): framed messages with an alternating sequence bit, per-frame ACKs, and two independent opcode tables. The XM6 generation moved several features to new command families relative to older 1000X models: the equalizer answers a different inquired type, wearing detection moved to the SYSTEM family, and multipoint management lives on the second message table. All command layouts used here were verified against a live WH-1000XM6 (firmware 3.x) via the built-in protocol log.
 
-Turn on **Write a protocol debug log** in Settings (⌘,) to capture a hex transcript of every frame at `~/Library/Application Support/XM6 Control/protocol.log`; **Show in Finder** next to it takes you there. That transcript is what makes adding features or supporting new firmware practical.
+Turn on **Write protocol log** in Settings to capture a hex transcript of every frame at `~/Library/Application Support/XM6 Control/protocol.log`. That transcript is what makes adding features or supporting new firmware practical.
 
 ## Troubleshooting
 
@@ -136,10 +134,11 @@ Turn on **Write a protocol debug log** in Settings (⌘,) to capture a hex trans
 | Connect fails immediately | Make sure the headphones show as *Connected* (audio) in the Bluetooth menu, then Try Again |
 | Stuck on "Connecting…", or "macOS reported no Bluetooth services" | Disconnect and reconnect the headphones. See [below](#stuck-on-connecting-disconnect-and-reconnect) |
 | Bluetooth permission prompt after rebuild | Expected with ad-hoc signing. See the `XM6Dev` certificate setup above |
-| A card shows "state not reported" | That query wasn't answered; controls still work. Enable debug logging and open an issue with the log |
+| A section shows "not reported" or "Device list unavailable" | That query wasn't answered; the other controls still work. Turn on the protocol log in Settings and open an issue with the log |
 | Menu bar icon missing | The app may not be running. Launch it again |
-| No Dock icon and no window | "Show only in the menu bar" is enabled. Uncheck it from the menu bar panel to get the window and Dock icon back |
-| The app quits when you close its window | XM6 Control keeps running in the menu bar when its window closes. If it quits instead, a utility with an "auto quit" feature (one that closes apps when their last window closes) is quitting it. Exclude XM6 Control in that utility |
+| No Dock icon and no window | "Show only in the menu bar" is enabled. Turn it off in Settings (gear button in the menu bar panel) |
+| Widget says "Not Connected" | The app has to be running for the widget to work. Launch XM6 Control |
+| Widget shows an old layout | macOS caches widgets. Remove the widget and add it again |
 
 ### Stuck on "Connecting…": disconnect and reconnect
 

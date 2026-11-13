@@ -7,21 +7,6 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // A shallow vertical gradient rather than a flat fill: it gives the cards
-            // something to sit against, so they read as layers instead of rectangles
-            // on the same plane. Deliberately only a few percent, and nothing like
-            // the large blurred colour circles this replaced, which read as generic
-            // app decoration rather than as part of a Mac app.
-            LinearGradient(
-                colors: [
-                    Color(nsColor: .windowBackgroundColor),
-                    Color(nsColor: .underPageBackgroundColor),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-
             Group {
                 switch controller.connectionState {
                 case .disconnected, .failed, .searching:
@@ -39,9 +24,6 @@ struct ContentView: View {
             .transition(.opacity.combined(with: .offset(y: 10)))
             .animation(Motion.sceneChange, value: scenePhase)
         }
-        // Registers this window as the dashboard, so reopening the app brings it
-        // forward instead of creating a second one.
-        .background(WindowReader { MainWindowTracker.shared.window = $0 })
         // No explicit tint: selection follows the user's System Settings accent,
         // which is what every other Mac app does.
         .onAppear {

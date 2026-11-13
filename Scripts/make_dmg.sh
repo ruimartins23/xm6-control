@@ -4,8 +4,7 @@
 #
 # Output: dist/XM6-Control-<version>.dmg
 #
-# Uses only tools that ship with macOS (hdiutil, SetFile, codesign), so it needs
-# nothing beyond the Command Line Tools the build already requires.
+# Packaging uses macOS tools. Building the embedded widget also needs Xcode and XcodeGen.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -45,11 +44,12 @@ echo "==> Preparing a clean, signed copy..."
 # ditto rather than cp -R: it keeps the bundle structure and symlinks exactly.
 ditto "${APP_DIR}" "${APP_COPY}"
 xattr -cr "${APP_COPY}" 2>/dev/null || true
-if security find-identity -p codesigning 2>/dev/null | grep -q "\"${SIGN_IDENTITY}\""; then
-    codesign --force --deep --sign "${SIGN_IDENTITY}" "${APP_COPY}"
-else
-    codesign --force --deep --sign - "${APP_COPY}"
+if ! security find-identity -p codesigning 2>/dev/null | grep -q "\"${SIGN_IDENTITY}\""; then
+    SIGN_IDENTITY="-"
 fi
+codesign --force --sign "${SIGN_IDENTITY}" --entitlements Config/XM6Widget.entitlements \
+    "${APP_COPY}/Contents/PlugIns/XM6Widget.appex"
+codesign --force --sign "${SIGN_IDENTITY}" "${APP_COPY}"
 # The check Gatekeeper effectively applies to a download. Refuse to package a copy
 # that would fail it.
 codesign --verify --deep --strict "${APP_COPY}"

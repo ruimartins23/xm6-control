@@ -2,19 +2,9 @@ import SwiftUI
 import AppKit
 import SonyHeadphonesKit
 
-/// Handles reopening and closing the dashboard while the app keeps running.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Closing the dashboard must leave the app running in the menu bar. That is
-    /// SwiftUI's default for a WindowGroup app, but only until an app delegate is
-    /// installed: with one present, closing the last window quits the app. So the
-    /// answer is given explicitly here.
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        false
-    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
-    /// A minimized dashboard counts as "no visible windows", and the default answer
-    /// to that is a brand-new window: a second dashboard. Bring the existing one back
-    /// instead, and only let SwiftUI create a window when there genuinely isn't one.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         !MainWindowTracker.shared.bringForward()
     }
@@ -23,32 +13,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct XM6ControlApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var controller = HeadphonesController()
-    @StateObject private var settings = AppSettings()
     @StateObject private var profiles = EqualizerProfileStore()
+    @StateObject private var controller: HeadphonesController
+    @StateObject private var settings = AppSettings()
+    private let widgetBridge: WidgetBridge
 
     init() {
-        // A single-window app: with the system's "Prefer tabs" set to Always, macOS
-        // would otherwise offer tab-bar controls that try to open another copy.
         NSWindow.allowsAutomaticWindowTabbing = false
+        let controller = HeadphonesController()
+        _controller = StateObject(wrappedValue: controller)
+        widgetBridge = WidgetBridge(controller: controller)
+
+        // `--demo` fills in a connected state without Bluetooth, for working on the
+        // interface away from the headphones.
+        if CommandLine.arguments.contains("--demo") {
+            controller.loadDemoState()
+        }
         ProbeMode.runIfRequested()
     }
 
     var body: some Scene {
-        // A WindowGroup is a multi-window scene: every openWindow(id: "main") creates a
-        // new window, so "Open App" used to stack up copies of the dashboard (as tabs,
-        // with "Prefer tabs" set to Always). Opening goes through MainWindowTracker,
-        // which brings the existing window forward instead.
-        //
-        // Not a single-instance `Window` scene: on this setup a Window either quits the
-        // app when it is closed or, once told not to, stops opening at launch. A
-        // WindowGroup opens at launch and keeps the app running in the menu bar.
-        WindowGroup(id: "main") {
+        WindowGroup("XM6 Control", id: "main") {
             ContentView()
                 .environmentObject(controller)
                 .environmentObject(settings)
                 .environmentObject(profiles)
-                .frame(minWidth: 380, idealWidth: 420, minHeight: 560, idealHeight: 680)
+                .background(DashboardWindowReader { MainWindowTracker.shared.window = $0 })
+                .frame(minWidth: 420, idealWidth: 460, maxWidth: 640, minHeight: 520, idealHeight: 760)
                 .onAppear {
                     // The stored preference has to be pushed onto NSApp once the app is
                     // actually up; the bundle always launches as a regular app so that
@@ -59,9 +50,13 @@ struct XM6ControlApp: App {
                     } else {
                         settings.apply()
                     }
+                    if CommandLine.arguments.contains("--dark") {
+                        NSApp.appearance = NSAppearance(named: .darkAqua)
+                    }
                 }
         }
         .windowResizability(.contentSize)
+        .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
         }
@@ -79,21 +74,11 @@ struct XM6ControlApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        // Floating desktop widget, opened from the main window or the menu bar panel.
-        Window("XM6 Widget", id: "desktop-widget") {
-            DesktopWidgetView()
-                .environmentObject(controller)
-                .environmentObject(settings)
-                .environmentObject(profiles)
-        }
-        .windowResizability(.contentSize)
-        .defaultPosition(.topTrailing)
-
-        // Standard Settings window: gives the app menu its "Settings\u{2026}" item and ⌘,.
         Settings {
             SettingsView()
                 .environmentObject(controller)
                 .environmentObject(settings)
+                .environmentObject(profiles)
         }
     }
 }

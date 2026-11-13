@@ -38,7 +38,7 @@ final class MainWindowTracker {
 
 /// Reports the window a view ends up in. A SwiftUI view has no direct handle on its
 /// `NSWindow`; this zero-size AppKit view picks it up once it is attached.
-struct WindowReader: NSViewRepresentable {
+struct DashboardWindowReader: NSViewRepresentable {
     let onWindow: (NSWindow) -> Void
 
     func makeNSView(context: Context) -> NSView {
