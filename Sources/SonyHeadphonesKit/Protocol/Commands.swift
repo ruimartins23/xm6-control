@@ -41,7 +41,8 @@ public enum SonyCommands {
         let ambientFlag: UInt8 = state.mode == .ambientSound ? 0x01 : 0x00
         var payload: [UInt8] = [
             Opcode.ambientSoundControlSet,
-            state.subtype,
+            // A 0x19 report has no write form. The headphones accept its state as 0x17.
+            state.subtype == 0x19 ? 0x17 : state.subtype,
             0x01, // fixed; the real app sends 0x00 mid-drag, 0x01 on commit
             onOff,
             ambientFlag
@@ -57,10 +58,25 @@ public enum SonyCommands {
     /// Accepts all three subtypes the reference implementation accepts (0x15 standard,
     /// 0x17 ANC-2/wind-noise variant, 0x22 no-noise-cancelling variant) so we don't
     /// silently drop the reply if XM6 firmware speaks a different dialect than assumed.
+    ///
+    /// Also accepts the nine-byte 0x19 report of the XM6:
+    /// [opcode, 0x19, update, on, ambient, voice, level, unknown, unknown].
+    ///
+    /// Returns nil for a report with an update byte of 0. The XM6 answers the 0x17
+    /// query with `67 17 00 00 00 00 00`, a placeholder that is not the state of the
+    /// headphones.
     public static func decodeAmbientSound(_ payload: [UInt8]) -> AmbientSoundState? {
-        guard payload.count >= 6, payload.count <= 8 else { return nil }
+        guard payload.count >= 6 else { return nil }
         let subtype = payload[1]
-        guard subtype == 0x15 || subtype == 0x17 || subtype == 0x22 else { return nil }
+        switch subtype {
+        case 0x15, 0x17, 0x22:
+            guard payload.count <= 8 else { return nil }
+        case 0x19:
+            guard payload.count == 9 else { return nil }
+        default:
+            return nil
+        }
+        guard payload[2] != 0x00 else { return nil }
         let hasWindNoiseByte = subtype == 0x17 && payload.count > 7
 
         let mode: AmbientSoundMode
@@ -84,7 +100,7 @@ public enum SonyCommands {
             return nil
         }
 
-        let i = payload.count - 2
+        let i = subtype == 0x19 ? 5 : payload.count - 2
         guard let focusOnVoice = boolFromByte(payload[i]) else { return nil }
         let level = Int(payload[i + 1])
         guard (0...20).contains(level) else { return nil }

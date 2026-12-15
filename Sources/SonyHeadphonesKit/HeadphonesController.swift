@@ -465,10 +465,12 @@ public final class HeadphonesController: ObservableObject {
     }
 
     private func requestFullState() {
-        // Ask for ambient sound in both known v2 dialects; the device answers whichever
-        // it speaks and (per the reference implementation) ignores the other.
+        // Ask for ambient sound in all known dialects; the device answers the ones it
+        // speaks and (per the reference implementation) ignores the others. The XM6
+        // gives its real state only for 0x19, and a placeholder for 0x17.
         enqueue(SonyCommands.buildAmbientSoundGet(subtype: 0x15))
         enqueue(SonyCommands.buildAmbientSoundGet(subtype: 0x17))
+        enqueue(SonyCommands.buildAmbientSoundGet(subtype: 0x19))
         enqueue(SonyCommands.buildBatteryGet())
         enqueue(SonyCommands.buildSpeakToChatEnabledGet())
         enqueue(SonyCommands.buildSpeakToChatConfigGet())
