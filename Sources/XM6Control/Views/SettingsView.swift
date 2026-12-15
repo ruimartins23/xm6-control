@@ -68,6 +68,15 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         // The login item can be changed in System Settings while the app runs.
         .onAppear { settings.refreshLoginItem() }
+        // Registers this window, so the Settings buttons can bring it to the front.
+        .background(WindowReader { SettingsWindowTracker.shared.attach($0) })
+        // The app is a regular app while this window is open. Closing the window
+        // applies the menu-bar-only preference again.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            if let window = note.object as? NSWindow, window === SettingsWindowTracker.shared.window {
+                settings.apply()
+            }
+        }
     }
 
     private func revealLog() {
@@ -86,27 +95,80 @@ struct SettingsView: View {
 
 /// Opens the Settings window from anywhere in the app.
 ///
-/// `SettingsLink` is the supported way on macOS 14 and later; macOS 13 only has the
-/// responder-chain action. The app is activated as well, because from the menu bar
-/// panel in menu-bar-only mode the window otherwise opens behind whatever is in front.
+/// macOS 14 and later use the `openSettings` action; macOS 13 has only the
+/// responder-chain action. Both go through `SettingsWindowTracker`, because from the
+/// menu bar panel in menu-bar-only mode macOS does not show the window otherwise.
 struct OpenSettingsButton: View {
     var title = "Settings\u{2026}"
 
     var body: some View {
         if #available(macOS 14.0, *) {
-            SettingsLink {
-                Label(title, systemImage: "gearshape")
-            }
-            .simultaneousGesture(TapGesture().onEnded {
-                DispatchQueue.main.async { NSApp.activate(ignoringOtherApps: true) }
-            })
+            OpenSettingsActionButton(title: title)
         } else {
             Button {
-                NSApp.activate(ignoringOtherApps: true)
+                SettingsWindowTracker.shared.willOpen()
                 NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                SettingsWindowTracker.shared.didOpen()
             } label: {
                 Label(title, systemImage: "gearshape")
             }
         }
+    }
+}
+
+@available(macOS 14.0, *)
+private struct OpenSettingsActionButton: View {
+    let title: String
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        Button {
+            SettingsWindowTracker.shared.willOpen()
+            openSettings()
+            SettingsWindowTracker.shared.didOpen()
+        } label: {
+            Label(title, systemImage: "gearshape")
+        }
+    }
+}
+
+/// Remembers the Settings window, so the Settings buttons can bring it to the front.
+///
+/// In menu-bar-only mode the app is an accessory app. A click in the menu bar panel
+/// does not activate it, so SwiftUI creates the Settings window but macOS does not
+/// show it. The app is therefore a regular app while the Settings window is open,
+/// and `SettingsView` applies the menu-bar-only preference again when it closes.
+@MainActor
+final class SettingsWindowTracker {
+    static let shared = SettingsWindowTracker()
+
+    /// Weak, so a window that SwiftUI released is not used again.
+    private(set) weak var window: NSWindow?
+
+    /// Call before the open action.
+    func willOpen() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Call after the open action. SwiftUI shows the window on a later pass of the
+    /// run loop, so the window comes to the front on the next pass.
+    func didOpen() {
+        DispatchQueue.main.async { self.bringForward() }
+    }
+
+    /// Called by `SettingsView` when its window is known. The first time, this also
+    /// brings the new window to the front.
+    func attach(_ window: NSWindow) {
+        guard window !== self.window else { return }
+        self.window = window
+        bringForward()
+    }
+
+    private func bringForward() {
+        guard let window else { return }
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
