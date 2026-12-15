@@ -12,9 +12,9 @@ public struct AmbientSoundState: Equatable, Sendable {
     /// 0...20, only meaningful while `mode == .ambientSound`.
     public var level: Int
 
-    /// The subtype byte the device itself reported (0x15, 0x17, or 0x22). Writes echo
-    /// this back so we always speak whichever dialect the firmware speaks, instead of
-    /// assuming one.
+    /// The subtype byte the device itself reported (0x15, 0x17, 0x19, or 0x22). Writes
+    /// echo this back so we always speak whichever dialect the firmware speaks, instead
+    /// of assuming one. Writes for a 0x19 report use 0x17.
     public var subtype: UInt8
     /// Whether the device's reply included the extra wind-noise-mode byte
     /// (only seen with subtype 0x17 and an 8-byte payload).
