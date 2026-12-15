@@ -48,6 +48,18 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            Section("Ambient Sound Control") {
+                Picker("Mode on connect", selection: $controller.ambientSoundOnConnect) {
+                    ForEach(AmbientSoundOnConnect.allCases, id: \.self) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                Text("The app selects this mode each time it connects to the headphones. \u{201c}No change\u{201d} keeps the mode of the headphones. \u{201c}Last used\u{201d} selects the last mode that this app set or saw, with its ambient level. \u{201c}Noise Canceling if Off\u{201d} also changes an ambient level of 0 to 15.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Section("Troubleshooting") {
                 Toggle("Write a protocol debug log", isOn: $controller.protocolLoggingEnabled)
                 HStack {
@@ -80,6 +92,19 @@ struct SettingsView: View {
         } else {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             NSWorkspace.shared.open(folder)
+        }
+    }
+}
+
+private extension AmbientSoundOnConnect {
+    var title: String {
+        switch self {
+        case .noiseCancellingIfOff: return "Noise Canceling if Off"
+        case .keep: return "No change"
+        case .lastUsed: return "Last used"
+        case .noiseCancelling: return "Noise Canceling"
+        case .ambientSound: return "Ambient Sound"
+        case .off: return "Off"
         }
     }
 }
