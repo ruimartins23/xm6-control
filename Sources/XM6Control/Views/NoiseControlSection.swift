@@ -42,7 +42,7 @@ struct NoiseControlSection: View {
                                         controller.setAmbientSound(updated)
                                     }
                                 ),
-                                in: 0...20,
+                                in: 1...20,
                                 step: 1
                             )
                             .frame(maxWidth: 200)

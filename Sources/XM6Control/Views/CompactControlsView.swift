@@ -82,7 +82,7 @@ struct CompactControlsView: View {
                             controller.setAmbientSound(updated)
                         }
                     ),
-                    in: 0...20, step: 1
+                    in: 1...20, step: 1
                 )
                 .accessibilityLabel("Ambient sound level")
                 Image(systemName: "speaker.wave.3").foregroundStyle(.secondary)
@@ -177,7 +177,7 @@ struct CompactControlsView: View {
         switch controller.connectionState {
         case .connecting, .initializing: return "Connecting\u{2026}"
         case .failed: return "Couldn't reach the headphones.\nMake sure they're on and paired."
-        default: return "Not connected."
+        default: return controller.lastError ?? "Not connected."
         }
     }
 

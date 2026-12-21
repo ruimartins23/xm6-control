@@ -24,17 +24,6 @@ struct ContentView: View {
             .transition(.opacity.combined(with: .offset(y: 10)))
             .animation(Motion.sceneChange, value: scenePhase)
         }
-        // No explicit tint: selection follows the user's System Settings accent,
-        // which is what every other Mac app does.
-        .onAppear {
-            // Only connect on a genuinely fresh start. This view re-appears every time
-            // the main window is reopened from the menu bar; reconnecting over a live
-            // connection tears the session down (and can trip a fresh TCC Bluetooth
-            // check mid-flight, which killed the app once).
-            if controller.connectionState == .disconnected && !ProbeMode.active {
-                controller.autoConnect()
-            }
-        }
     }
 
     /// Collapses the connection states into the three things the UI actually shows,

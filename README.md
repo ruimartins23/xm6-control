@@ -14,7 +14,7 @@
 
 | Feature | Status |
 |---|---|
-| Noise Cancelling / Ambient Sound / Off | ✅ with ambient level slider (0–20) and Focus on Voice |
+| Noise Cancelling / Ambient Sound / Off | ✅ with ambient level slider (1–20) and Focus on Voice |
 | Listening Mode (Standard / Background Music / Cinema) | ✅ including BGM room size (My Room / Living Room / Cafe) |
 | Equalizer presets (Off, Heavy, Clear, Hard, Soft, Custom) | ✅ XM6-native preset codes |
 | Custom equalizer | ✅ ten band faders, written live as you drag |
@@ -61,7 +61,15 @@ On first launch macOS asks for Bluetooth permission. Click **Allow**. Make sure 
 
 By default XM6 Control behaves like a normal Mac app: a Dock icon, and a window when you open it. The menu bar panel is always there too, so quick changes never need the window.
 
-If you would rather it stay out of the way entirely, turn on **Show only in the menu bar** in Settings (⌘,). That drops the Dock icon and the app-switcher entry, and the menu bar panel becomes the whole interface. The panel's gear button opens the same Settings window, so turning it off brings the window and Dock icon back.
+Turn on **Show only in the menu bar** in Settings (⌘,) to start without a Dock icon or window, including at login. The app still connects to the headphones and updates the widget. Choose **Open XM6 Control** in the menu bar panel to show the dashboard, or click the gear to change Settings.
+
+### Headphone connection
+
+In **Settings → Headphones**, choose **Mode on connect**. The default, **Noise Canceling if Off**, keeps the previous behavior for a real Off report. **No change** leaves the headphones alone. **Last used** restores the most recent mode, ambient level and Focus on Voice seen by this Mac. You can also choose Noise Canceling, Ambient Sound or Off directly.
+
+**Release controls when idle** is off by default. Turn it on to let Sony Sound Connect on your phone use the control channel. The Mac releases it 20 seconds after the dashboard and menu panel close or the last widget command, without disconnecting Bluetooth audio. With this option enabled, launching in the menu bar waits for the first use. The widget hides live readings while idle. Opening the controls or pressing a widget button reconnects. Resuming after an idle release keeps changes made on the phone.
+
+Adapted from [PR #8](https://github.com/ruimartins23/xm6-control/pull/8) and [PR #4](https://github.com/ruimartins23/xm6-control/pull/4).
 
 ### Equalizer profiles
 

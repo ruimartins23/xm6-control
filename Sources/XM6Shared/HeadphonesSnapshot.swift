@@ -5,6 +5,8 @@ import Foundation
 /// change and the widget only ever renders the last copy.
 public struct HeadphonesSnapshot: Codable, Equatable, Sendable {
     public var isConnected: Bool
+    /// An idle app can accept a widget command, but has no live readings.
+    public var onDemand: Bool?
     public var deviceName: String
     public var batteryLevel: Int?
     public var isCharging: Bool

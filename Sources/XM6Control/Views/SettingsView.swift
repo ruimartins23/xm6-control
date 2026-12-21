@@ -34,7 +34,25 @@ struct SettingsView: View {
             Section {
                 Toggle("Show only in the menu bar", isOn: $settings.menuBarOnly)
             } footer: {
-                Text("Hides the Dock icon. The menu bar panel stays available and can reopen the main window.")
+                Text("Starts without a window or Dock icon. Choose Open XM6 Control in the menu bar to show the window.")
+            }
+
+            Section {
+                Picker("Mode on connect", selection: $controller.ambientSoundOnConnect) {
+                    ForEach(AmbientSoundOnConnect.allCases, id: \.self) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+            } header: {
+                Text("Headphones")
+            } footer: {
+                Text(controller.ambientSoundOnConnect.explanation)
+            }
+
+            Section {
+                Toggle("Release controls when idle", isOn: $controller.releaseWhenIdle)
+            } footer: {
+                Text("After 20 seconds without an open panel, window or command, Sony Sound Connect can take over. Audio stays connected. Open the controls or tap the widget to reconnect without changing the current mode.")
             }
 
             Section {
@@ -58,8 +76,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 480, height: 560)
     }
 
     private var protocolText: String {
@@ -67,6 +84,28 @@ struct SettingsView: View {
         case .v2: return "Sony v2"
         case .v1: return "Sony v1"
         case .unknown: return "Not identified"
+        }
+    }
+}
+
+private extension AmbientSoundOnConnect {
+    var explanation: String {
+        switch self {
+        case .noiseCancellingIfOff: return "Turns on noise canceling if the controls are off. A zero ambient level becomes 15."
+        case .keep: return "Keeps the current headphone settings."
+        case .lastUsed: return "Restores the last mode, ambient level and Focus on Voice seen by this Mac."
+        default: return "Selects this mode when connecting to the headphones."
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .noiseCancellingIfOff: return "Noise Canceling if Off"
+        case .keep: return "No change"
+        case .lastUsed: return "Last used"
+        case .noiseCancelling: return "Noise Canceling"
+        case .ambientSound: return "Ambient Sound"
+        case .off: return "Off"
         }
     }
 }

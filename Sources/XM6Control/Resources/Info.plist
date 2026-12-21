@@ -22,12 +22,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
-	<key>LSApplicationSecondaryUIElement</key>
-	<false/>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
 	<key>LSUIElement</key>
-	<false/>
+	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>XM6 Control connects to your Sony WH-1000XM6 headphones over Bluetooth to read battery level and change settings like Noise Cancelling and Ambient Sound.</string>
 	<key>NSHighResolutionCapable</key>

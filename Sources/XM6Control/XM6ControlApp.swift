@@ -2,7 +2,41 @@ import SwiftUI
 import AppKit
 import SonyHeadphonesKit
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    let controller = HeadphonesController()
+    let settings = AppSettings()
+    private var widgetBridge: WidgetBridge?
+
+    var quietLaunch: Bool {
+        ProbeMode.active || settings.menuBarOnly
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+        if !quietLaunch {
+            NSApp.setActivationPolicy(.regular)
+        }
+        if CommandLine.arguments.contains("--dark") {
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Menu-bar launches never create ContentView. Start the session here once.
+        widgetBridge = WidgetBridge(controller: controller)
+        guard !ProbeMode.active else { return }
+        if CommandLine.arguments.contains("--demo") {
+            controller.loadDemoState()
+        } else if !controller.releaseWhenIdle && controller.connectionState == .disconnected {
+            controller.autoConnect()
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        controller.disconnect()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -14,47 +48,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct XM6ControlApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var profiles = EqualizerProfileStore()
-    @StateObject private var controller: HeadphonesController
-    @StateObject private var settings = AppSettings()
-    private let widgetBridge: WidgetBridge
 
     init() {
-        NSWindow.allowsAutomaticWindowTabbing = false
-        let controller = HeadphonesController()
-        _controller = StateObject(wrappedValue: controller)
-        widgetBridge = WidgetBridge(controller: controller)
-
-        // `--demo` fills in a connected state without Bluetooth, for working on the
-        // interface away from the headphones.
-        if CommandLine.arguments.contains("--demo") {
-            controller.loadDemoState()
-        }
         ProbeMode.runIfRequested()
     }
 
     var body: some Scene {
         WindowGroup("XM6 Control", id: "main") {
             ContentView()
-                .environmentObject(controller)
-                .environmentObject(settings)
+                .background(ControlSurfaceObserver(controller: appDelegate.controller))
+                .environmentObject(appDelegate.controller)
+                .environmentObject(appDelegate.settings)
                 .environmentObject(profiles)
                 .background(DashboardWindowReader { MainWindowTracker.shared.window = $0 })
                 .frame(minWidth: 420, idealWidth: 460, maxWidth: 640, minHeight: 520, idealHeight: 760)
-                .onAppear {
-                    // The stored preference has to be pushed onto NSApp once the app is
-                    // actually up; the bundle always launches as a regular app so that
-                    // this window can exist at all.
-                    if ProbeMode.active {
-                        // Keep the protocol probe out of the Dock and the app switcher.
-                        NSApp.setActivationPolicy(.accessory)
-                    } else {
-                        settings.apply()
-                    }
-                    if CommandLine.arguments.contains("--dark") {
-                        NSApp.appearance = NSAppearance(named: .darkAqua)
-                    }
-                }
         }
+        .defaultLaunchBehavior(appDelegate.quietLaunch ? .suppressed : .automatic)
+        .restorationBehavior(appDelegate.quietLaunch ? .disabled : .automatic)
         .windowResizability(.contentSize)
         .windowToolbarStyle(.unified)
         .commands {
@@ -66,8 +76,9 @@ struct XM6ControlApp: App {
         // (invisible) title text, leaving an odd gap next to the icon.
         MenuBarExtra {
             CompactControlsView()
-                .environmentObject(controller)
-                .environmentObject(settings)
+                .background(ControlSurfaceObserver(controller: appDelegate.controller))
+                .environmentObject(appDelegate.controller)
+                .environmentObject(appDelegate.settings)
                 .environmentObject(profiles)
         } label: {
             MenuBarIcon()
@@ -76,9 +87,10 @@ struct XM6ControlApp: App {
 
         Settings {
             SettingsView()
-                .environmentObject(controller)
-                .environmentObject(settings)
+                .environmentObject(appDelegate.controller)
+                .environmentObject(appDelegate.settings)
                 .environmentObject(profiles)
         }
+        .restorationBehavior(appDelegate.quietLaunch ? .disabled : .automatic)
     }
 }

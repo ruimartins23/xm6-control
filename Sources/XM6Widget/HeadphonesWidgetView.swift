@@ -11,7 +11,7 @@ struct HeadphonesWidgetView: View {
     let snapshot: HeadphonesSnapshot
 
     var body: some View {
-        if !snapshot.isConnected {
+        if !snapshot.isConnected && snapshot.onDemand != true {
             disconnected
         } else {
             switch family {
@@ -34,7 +34,7 @@ struct HeadphonesWidgetView: View {
                 battery
             }
             Spacer(minLength: 4)
-            Text(snapshot.noiseMode?.title ?? "Unknown")
+            Text(snapshot.noiseMode?.title ?? (snapshot.onDemand == true ? "On demand" : "Updating…"))
                 .font(.headline)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -276,7 +276,11 @@ struct HeadphonesWidgetView: View {
 
     @ViewBuilder
     private var battery: some View {
-        if let level = snapshot.batteryLevel {
+        if snapshot.onDemand == true {
+            Text("Tap a control")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        } else if let level = snapshot.batteryLevel {
             HStack(spacing: 3) {
                 Image(systemName: batterySymbol(level))
                     .symbolRenderingMode(.hierarchical)

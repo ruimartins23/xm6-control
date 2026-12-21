@@ -26,8 +26,7 @@ final class WidgetBridge {
             .sink { [weak self] in self?.publish() }
             .store(in: &subscriptions)
 
-        // Quitting never moves the controller to disconnected, so without this the
-        // widget would keep showing the last live state after the app is gone.
+        // Publish synchronously on quit instead of waiting for the debounce.
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
             .sink { _ in
                 SharedStore.save(.disconnected)
@@ -57,7 +56,7 @@ final class WidgetBridge {
 
     private func runPendingCommand() {
         guard let command = SharedStore.takeCommand() else { return }
-        guard controller.connectionState == .connected else {
+        guard controller.connectionState == .connected || controller.releaseWhenIdle else {
             // The widget showed the change optimistically; put it back.
             lastPublished = nil
             publish()
@@ -65,9 +64,7 @@ final class WidgetBridge {
         }
         switch command {
         case .setNoiseMode(let mode):
-            var state = controller.ambientSound ?? AmbientSoundState()
-            state.mode = AmbientSoundMode(mode)
-            controller.setAmbientSound(state)
+            controller.setNoiseMode(AmbientSoundMode(mode))
         case .setListeningMode(let mode):
             controller.setListeningMode(ListeningMode(mode))
         case .setEqualizer(let preset):
@@ -77,7 +74,9 @@ final class WidgetBridge {
 
     private static func snapshot(of controller: HeadphonesController) -> HeadphonesSnapshot {
         guard controller.connectionState == .connected else {
-            return HeadphonesSnapshot(isConnected: false, deviceName: controller.deviceName ?? "WH-1000XM6")
+            var snapshot = HeadphonesSnapshot(isConnected: false, deviceName: controller.deviceName ?? "WH-1000XM6")
+            if controller.releaseWhenIdle { snapshot.onDemand = true }
+            return snapshot
         }
         return HeadphonesSnapshot(
             isConnected: true,
