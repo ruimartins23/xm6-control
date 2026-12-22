@@ -36,13 +36,14 @@ public enum SonyCommands {
         [Opcode.ambientSoundControlGet, subtype]
     }
 
-    public static func buildAmbientSoundSet(_ state: AmbientSoundState) -> [UInt8] {
-        let onOff: UInt8 = state.mode == .off ? 0x00 : 0x01
-        let ambientFlag: UInt8 = state.mode == .ambientSound ? 0x01 : 0x00
+    /// Nil when the state has no known mode: there is no "leave the mode alone" write.
+    public static func buildAmbientSoundSet(_ state: AmbientSoundState) -> [UInt8]? {
+        guard let mode = state.mode else { return nil }
+        let onOff: UInt8 = mode == .off ? 0x00 : 0x01
+        let ambientFlag: UInt8 = mode == .ambientSound ? 0x01 : 0x00
         var payload: [UInt8] = [
             Opcode.ambientSoundControlSet,
-            // A 0x19 report has no write form. The headphones accept its state as 0x17.
-            state.subtype == 0x19 ? 0x17 : state.subtype,
+            state.subtype,
             0x01, // fixed; the real app sends 0x00 mid-drag, 0x01 on commit
             onOff,
             ambientFlag
@@ -55,28 +56,43 @@ public enum SonyCommands {
         return payload
     }
 
+    /// Decodes the XM6's own report, subtype 0x19:
+    /// `[opcode, 0x19, update, on, ambient, voice, level, ?, ?]`.
+    ///
+    /// Verified on firmware 3.1.5: in a notify, `on` is right. In the answer to a query
+    /// it was 0 in every mode, so there "not ambient" could be Noise Cancelling or Off
+    /// and the mode is left unknown.
+    private static func decodeXM6AmbientSound(_ payload: [UInt8]) -> AmbientSoundState? {
+        guard payload.count >= 7,
+              let on = boolFromByte(payload[3]),
+              let ambient = boolFromByte(payload[4]),
+              let focusOnVoice = boolFromByte(payload[5]) else { return nil }
+        let level = Int(payload[6])
+        guard (0...20).contains(level) else { return nil }
+
+        let mode: AmbientSoundMode?
+        if payload[0] == Opcode.ambientSoundControlNotify {
+            mode = on ? (ambient ? .ambientSound : .noiseCancelling) : .off
+        } else {
+            mode = ambient ? .ambientSound : (on ? .noiseCancelling : nil)
+        }
+        // The device accepts writes on 0x17, without the wind-noise byte.
+        return AmbientSoundState(mode: mode, focusOnVoice: focusOnVoice, level: level, subtype: 0x17)
+    }
+
     /// Accepts all three subtypes the reference implementation accepts (0x15 standard,
     /// 0x17 ANC-2/wind-noise variant, 0x22 no-noise-cancelling variant) so we don't
     /// silently drop the reply if XM6 firmware speaks a different dialect than assumed.
-    ///
-    /// Also accepts the nine-byte 0x19 report of the XM6:
-    /// [opcode, 0x19, update, on, ambient, voice, level, unknown, unknown].
-    ///
-    /// Returns nil for a report with an update byte of 0. The XM6 answers the 0x17
-    /// query with `67 17 00 00 00 00 00`, a placeholder that is not the state of the
-    /// headphones.
     public static func decodeAmbientSound(_ payload: [UInt8]) -> AmbientSoundState? {
-        guard payload.count >= 6 else { return nil }
+        // The XM6 answers the older queries with all zeros. That is "nothing here", not
+        // "Off at level 0". Only answers do this: a report sent on a change is real, and
+        // one caused by the headphones' own button can have a zero in the third byte.
+        guard payload.count > 2 else { return nil }
+        if payload[0] == Opcode.ambientSoundControlRet, payload[2...].allSatisfy({ $0 == 0 }) { return nil }
+        if payload[1] == 0x19 { return decodeXM6AmbientSound(payload) }
+        guard payload.count >= 6, payload.count <= 8 else { return nil }
         let subtype = payload[1]
-        switch subtype {
-        case 0x15, 0x17, 0x22:
-            guard payload.count <= 8 else { return nil }
-        case 0x19:
-            guard payload.count == 9 else { return nil }
-        default:
-            return nil
-        }
-        guard payload[2] != 0x00 else { return nil }
+        guard subtype == 0x15 || subtype == 0x17 || subtype == 0x22 else { return nil }
         let hasWindNoiseByte = subtype == 0x17 && payload.count > 7
 
         let mode: AmbientSoundMode
@@ -100,7 +116,7 @@ public enum SonyCommands {
             return nil
         }
 
-        let i = subtype == 0x19 ? 5 : payload.count - 2
+        let i = payload.count - 2
         guard let focusOnVoice = boolFromByte(payload[i]) else { return nil }
         let level = Int(payload[i + 1])
         guard (0...20).contains(level) else { return nil }
@@ -131,6 +147,30 @@ public enum SonyCommands {
 
     static func isBatteryReply(opcode: UInt8) -> Bool {
         opcode == Opcode.batteryLevelReply || opcode == Opcode.batteryLevelNotify
+    }
+
+    // MARK: - Volume
+    //
+    // The headphones' own volume, so it applies to whichever device is playing. Verified
+    // on a live XM6: writes are echoed on the notify, and macOS follows (21 of 30 shows
+    // as 70% on the Mac).
+
+    public static let volumeRange = 0...30
+
+    static func buildVolumeGet() -> [UInt8] {
+        [Opcode.playGetParam, Subtype.musicVolume]
+    }
+
+    static func buildVolumeSet(_ volume: Int) -> [UInt8] {
+        let clamped = min(max(volume, volumeRange.lowerBound), volumeRange.upperBound)
+        return [Opcode.playSetParam, Subtype.musicVolume, UInt8(clamped)]
+    }
+
+    static func decodeVolume(_ payload: [UInt8]) -> Int? {
+        guard payload.count == 3, payload[1] == Subtype.musicVolume,
+              payload[0] == Opcode.playRetParam || payload[0] == Opcode.playNotifyParam,
+              volumeRange.contains(Int(payload[2])) else { return nil }
+        return Int(payload[2])
     }
 
     // MARK: - Equalizer (presets)

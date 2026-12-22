@@ -5,6 +5,7 @@ public enum HeadphonesEvent: Sendable {
     case protocolInfo(ProtocolVersion)
     case ambientSound(AmbientSoundState)
     case battery(BatteryStatus)
+    case volume(Int)
     case speakToChatEnabled(Bool)
     case speakToChatConfig(SpeakToChatConfigState)
     case automaticPowerOff(AutomaticPowerOffMode)
@@ -47,6 +48,9 @@ public enum SonyEventDecoder {
         if SonyCommands.isBatteryReply(opcode: opcode),
            let status = SonyCommands.decodeBattery(payload) {
             return .battery(status)
+        }
+        if let volume = SonyCommands.decodeVolume(payload) {
+            return .volume(volume)
         }
         if SonyCommands.isAutomaticPowerOffReply(opcode: opcode),
            let mode = SonyCommands.decodeAutomaticPowerOff(payload) {

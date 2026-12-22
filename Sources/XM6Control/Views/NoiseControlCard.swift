@@ -30,6 +30,14 @@ struct NoiseControlCard: View {
                         }
                     )
 
+                    if state.mode == nil {
+                        Text("Pick a mode. The headphones don\u{2019}t report whether they\u{2019}re in Noise Canceling or Off.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
                     if state.mode == .ambientSound {
                         ambientDetail(state: state)
                             .transition(.opacity)
@@ -71,16 +79,19 @@ struct NoiseControlCard: View {
                     .frame(width: 18, alignment: .trailing)
             }
 
-            Toggle("Focus on Voice", isOn: Binding(
-                get: { state.focusOnVoice },
-                set: { newValue in
-                    var updated = state
-                    updated.focusOnVoice = newValue
-                    controller.setAmbientSound(updated)
-                }
-            ))
-            .toggleStyle(.switch)
-            .controlSize(.small)
+            SettingsRow("Focus on Voice") {
+                Toggle("Focus on Voice", isOn: Binding(
+                    get: { state.focusOnVoice },
+                    set: { newValue in
+                        var updated = state
+                        updated.focusOnVoice = newValue
+                        controller.setAmbientSound(updated)
+                    }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
         }
     }
 }

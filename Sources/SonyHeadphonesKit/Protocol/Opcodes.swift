@@ -39,6 +39,12 @@ enum Opcode {
     static let audioSetParam: UInt8 = 0xe8
     static let audioNotifyParam: UInt8 = 0xe9
 
+    /// PLAY parameter family: playback volume (subtype 0x20).
+    static let playGetParam: UInt8 = 0xa6
+    static let playRetParam: UInt8 = 0xa7
+    static let playSetParam: UInt8 = 0xa8
+    static let playNotifyParam: UInt8 = 0xa9
+
     /// PERIPHERAL family — rides frame type 0x0e ("table 2"), not 0x0c.
     static let periGetParam: UInt8 = 0x36
     static let periRetParam: UInt8 = 0x37
@@ -83,6 +89,7 @@ enum Subtype {
     /// is the correct subtype for this device.
     static let ambientSoundStandard: UInt8 = 0x15
     static let pauseWhenTakenOff: UInt8 = 0x01
+    static let musicVolume: UInt8 = 0x20
     static let speakToChatEnabled: UInt8 = 0x0c
     static let speakToChatConfig: UInt8 = 0x0c
     static let automaticPowerOffDuration: UInt8 = 0x05

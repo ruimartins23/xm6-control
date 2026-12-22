@@ -6,6 +6,19 @@ public enum RFCOMMConnectionEvent: Sendable {
     case closed
     case dataReceived([UInt8])
     case failed(String)
+    /// A Bluetooth device linked up with the Mac, by address.
+    case deviceConnected(String)
+}
+
+/// What `HeadphonesController` needs from a connection, so tests can stand in for the
+/// headphones.
+protocol HeadphonesTransport: AnyObject {
+    var onEvent: ((RFCOMMConnectionEvent) -> Void)? { get set }
+    func connect(toDeviceAddress address: String)
+    func disconnect()
+    func write(_ bytes: [UInt8])
+    /// Whether the Mac has a Bluetooth link to the device, control channel or not.
+    func isDeviceConnected(_ address: String) -> Bool
 }
 
 /// A short description of a paired classic-Bluetooth device, for UI display / manual
@@ -21,7 +34,7 @@ public struct PairedDeviceInfo: Identifiable, Equatable, Sendable {
 /// look up the vendor service UUID on the already-paired device, read back the RFCOMM
 /// channel ID from the SDP record, then open that channel directly. There is no fixed
 /// channel number -- it's assigned by the headset and must be discovered per-connection.
-public final class RFCOMMConnection: NSObject {
+public final class RFCOMMConnection: NSObject, HeadphonesTransport {
     public static let serviceUUIDv1 = "96CC203E-5068-46AD-B32D-E316F5E069BA"
     public static let serviceUUIDv2 = "956C7B26-D49A-4BA8-B03F-B17D393CB6E2"
 
@@ -31,6 +44,7 @@ public final class RFCOMMConnection: NSObject {
     private var channel: IOBluetoothRFCOMMChannel?
     /// Guards the one-shot retry when a channel open fails outright.
     private var didRetryChannelOpen = false
+    private var linkNotification: IOBluetoothUserNotification?
 
     public override init() {
         super.init()
@@ -71,6 +85,12 @@ public final class RFCOMMConnection: NSObject {
             }
             self.device = device
             self.didRetryChannelOpen = false
+            // Registered on first use rather than at init, which would touch Bluetooth
+            // (and its permission prompt) before anything asked for the headphones.
+            if linkNotification == nil {
+                linkNotification = IOBluetoothDevice.register(
+                    forConnectNotifications: self, selector: #selector(deviceLinked(_:device:)))
+            }
 
             if device.isConnected() {
                 beginServiceDiscovery(on: device)
@@ -82,6 +102,15 @@ public final class RFCOMMConnection: NSObject {
                 // else: wait for connectionComplete(_:status:) delegate callback
             }
         }
+    }
+
+    public func isDeviceConnected(_ address: String) -> Bool {
+        Self.device(forAddress: address)?.isConnected() ?? false
+    }
+
+    @objc private func deviceLinked(_ notification: IOBluetoothUserNotification!, device: IOBluetoothDevice!) {
+        guard let address = device?.addressString else { return }
+        onEvent?(.deviceConnected(address))
     }
 
     public func disconnect() {
@@ -98,10 +127,9 @@ public final class RFCOMMConnection: NSObject {
 
     public func write(_ bytes: [UInt8]) {
         DispatchQueue.main.async { [self] in
-            guard let channel else {
-                onEvent?(.failed("Tried to write with no open channel"))
-                return
-            }
+            // The channel closed between queueing and sending. The close was already
+            // reported; an error here would only overwrite it.
+            guard let channel else { return }
             var mutableBytes = bytes
             let result = mutableBytes.withUnsafeMutableBytes { rawBuffer -> IOReturn in
                 guard let base = rawBuffer.baseAddress else { return kIOReturnBadArgument }
@@ -219,7 +247,9 @@ extension RFCOMMConnection: IOBluetoothRFCOMMChannelDelegate {
         // Opening the ACL/RFCOMM link too fast after pairing/wake can cause the very
         // first write to be silently dropped by the headset; give it a moment.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.onEvent?(.opened)
+            // It may have been closed or replaced during the wait.
+            guard let self, self.channel === rfcommChannel else { return }
+            self.onEvent?(.opened)
         }
     }
 

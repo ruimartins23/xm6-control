@@ -48,19 +48,19 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Section("Ambient Sound Control") {
+            Section("Noise control") {
                 Picker("Mode on connect", selection: $controller.ambientSoundOnConnect) {
                     ForEach(AmbientSoundOnConnect.allCases, id: \.self) { option in
                         Text(option.title).tag(option)
                     }
                 }
-                Text("The app selects this mode each time it connects to the headphones. \u{201c}No change\u{201d} keeps the mode of the headphones. \u{201c}Last used\u{201d} selects the last mode that this app set or saw, with its ambient level. \u{201c}Noise Canceling if Off\u{201d} also changes an ambient level of 0 to 15.")
+                Text("Selected each time the app connects to the headphones.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section("Troubleshooting") {
+                LabeledContent("Sony protocol", value: protocolLabel)
                 Toggle("Write a protocol debug log", isOn: $controller.protocolLoggingEnabled)
                 HStack {
                     Text("A hex transcript of every message, for diagnosing connection problems or adding support for new firmware.")
@@ -91,6 +91,14 @@ struct SettingsView: View {
         }
     }
 
+    private var protocolLabel: String {
+        switch controller.protocolVersion {
+        case .v2: return "Version 2"
+        case .v1: return "Version 1 (some features may be limited)"
+        case .unknown: return controller.connectionState == .connected ? "Not identified" : "Not connected"
+        }
+    }
+
     private func revealLog() {
         let folder = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -108,9 +116,9 @@ struct SettingsView: View {
 private extension AmbientSoundOnConnect {
     var title: String {
         switch self {
-        case .noiseCancellingIfOff: return "Noise Canceling if Off"
         case .keep: return "No change"
         case .lastUsed: return "Last used"
+        case .noiseCancellingIfOff: return "Noise Canceling if Off"
         case .noiseCancelling: return "Noise Canceling"
         case .ambientSound: return "Ambient Sound"
         case .off: return "Off"

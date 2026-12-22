@@ -25,11 +25,14 @@ struct ModeSelector<Value: Hashable>: View {
     }
 
     let options: [Option]
-    let selection: Value
+    /// Nil when the headphones haven't said which one is active.
+    let selection: Value?
     let select: (Value) -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
+        // Top-aligned: captions run to one or two lines, and centring would drop the
+        // circle above a short one below its neighbours.
+        HStack(alignment: .top, spacing: 0) {
             ForEach(options) { option in
                 ModeSelectorButton(
                     option: option,
