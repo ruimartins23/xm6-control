@@ -53,6 +53,12 @@ That's it. The script generates the Xcode project, builds the app with its widge
 
 On first launch macOS asks for Bluetooth permission. Click **Allow**. Make sure the headphones are powered on and connected as an audio device before hitting **Try Again** if the first connection races.
 
+### Updating an installation
+
+Quit XM6 Control with the power button in the menu bar, replace the app in Applications and launch it again. On the first launch after replacement, XM6 Control refreshes the widget registration and retires an outdated copy of its own extension if macOS kept it running. Existing widgets stay in place. Registration failures are retried at the next launch.
+
+Run `./Scripts/test_widget_update.sh` to simulate replacing a running extension. The test uses temporary executables and checks that both the replacement and a separate installation keep running.
+
 ### Window or menu bar
 
 <p align="center">
@@ -146,7 +152,7 @@ Turn on **Write protocol log** in Settings to capture a hex transcript of every 
 | Menu bar icon missing | The app may not be running. Launch it again |
 | No Dock icon and no window | "Start in the menu bar" is enabled. Turn it off in Settings (gear button in the menu bar panel) |
 | Widget says "Not Connected" | The app has to be running for the widget to work. Launch XM6 Control |
-| Widget shows an old layout | macOS caches widgets. Remove the widget and add it again |
+| Widget shows an old layout | Quit and relaunch the updated copy in Applications. Check the WidgetUpdate category in Console if it persists |
 
 ### Stuck on "Connecting…": disconnect and reconnect
 

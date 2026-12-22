@@ -61,6 +61,14 @@ else
     IDENTITY="-"
     echo "==> Ad-hoc signing (create an '${SIGN_IDENTITY}' certificate to avoid permission re-prompts)..."
 fi
+# WidgetKit rejects a timeline when the extension and host versions disagree.
+APP_BUILD=$(plutil -extract CFBundleVersion raw "${APP_DIR}/Contents/Info.plist")
+WIDGET_BUILD=$(plutil -extract CFBundleVersion raw "${APPEX}/Contents/Info.plist")
+if [ "$APP_BUILD" != "$WIDGET_BUILD" ]; then
+    echo "Build mismatch: app $APP_BUILD, widget $WIDGET_BUILD" >&2
+    exit 1
+fi
+
 # Inside out: the extension first, then the app that seals it.
 xattr -cr "${APP_DIR}" 2>/dev/null || true
 codesign --force --sign "${IDENTITY}" --entitlements Config/XM6Widget.entitlements "${APPEX}"

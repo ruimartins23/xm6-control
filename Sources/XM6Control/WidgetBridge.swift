@@ -11,6 +11,7 @@ import XM6Shared
 final class WidgetBridge {
     private let controller: HeadphonesController
     private var lastPublished: HeadphonesSnapshot?
+    private var preparingWidget = false
     private var subscriptions: Set<AnyCancellable> = []
 
     init(controller: HeadphonesController) {
@@ -39,6 +40,21 @@ final class WidgetBridge {
         SharedStore.observeCommands { [weak self] in
             MainActor.assumeIsolated { self?.runPendingCommand() }
         }
+        if !ProbeMode.active && !CommandLine.arguments.contains("--demo") {
+            preparingWidget = true
+            Task { [weak self] in
+                let updated = await Task.detached(priority: .utility) {
+                    WidgetUpdate.refreshIfNeeded()
+                }.value
+                guard let self else { return }
+                if updated {
+                    // Allow the initial Bluetooth replies to settle before reloading.
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                self.preparingWidget = false
+                WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.widgetKind)
+            }
+        }
         publish()
     }
 
@@ -51,6 +67,7 @@ final class WidgetBridge {
 
         lastPublished = snapshot
         SharedStore.save(snapshot)
+        guard !preparingWidget else { return }
         WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.widgetKind)
     }
 
