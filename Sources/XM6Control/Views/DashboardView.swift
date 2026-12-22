@@ -1,35 +1,56 @@
 import SwiftUI
 import SonyHeadphonesKit
 
-/// The connected dashboard: one grouped form, laid out the way System Settings lays
-/// out a device, with the frequently changed controls at the top.
+enum DashboardSection: String {
+    case sound = "Sound"
+    case devices = "Devices"
+    case behavior = "Behavior"
+    case settings = "Settings"
+
+    var icon: String {
+        switch self {
+        case .sound: "waveform"
+        case .devices: "laptopcomputer.and.iphone"
+        case .behavior: "switch.2"
+        case .settings: "gearshape"
+        }
+    }
+}
+
 struct DashboardView: View {
     @EnvironmentObject private var controller: HeadphonesController
+    let section: DashboardSection
 
     var body: some View {
-        Form {
-            HeaderView()
-
-            NoiseControlSection()
-            SoundSection()
-            DevicesSection()
-            SpeakToChatSection()
-            WearDetectionSection()
+        Group {
+            switch section {
+            case .sound:
+                SoundSection()
+            case .settings:
+                SettingsView()
+            case .devices:
+                Form { DevicesSection() }
+            case .behavior:
+                Form {
+                    SpeakToChatSection()
+                    WearDetectionSection()
+                }
+            }
         }
         .formStyle(.grouped)
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .fitsWindowToContent()
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button("Refresh", systemImage: "arrow.clockwise") {
-                    controller.refreshState()
-                }
-                .help("Re-read every setting from the headphones")
+            if section != .settings {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Refresh", systemImage: "arrow.clockwise") {
+                        controller.refreshState()
+                    }
+                    .help("Re-read every setting from the headphones")
 
-                Button("Disconnect", systemImage: "eject") {
-                    controller.disconnect()
+                    Button("Disconnect", systemImage: "eject") {
+                        controller.disconnect()
+                    }
+                    .help("Disconnect from the headphones")
                 }
-                .help("Disconnect from the headphones")
             }
         }
     }

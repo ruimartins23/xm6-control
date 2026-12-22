@@ -1,8 +1,15 @@
 import SwiftUI
 import SonyHeadphonesKit
 
-/// Listening mode and equalizer. Both answer "how should this sound", so they share
-/// one section.
+extension View {
+    func soundPanel() -> some View {
+        self.padding(.horizontal, 15)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+            .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 13))
+    }
+}
+
 struct SoundSection: View {
     @EnvironmentObject private var profileStore: EqualizerProfileStore
     @EnvironmentObject private var controller: HeadphonesController
@@ -26,41 +33,68 @@ struct SoundSection: View {
     }
 
     var body: some View {
-        Section("Sound") {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    NoiseControlSection()
+                    listeningMode.soundPanel()
+                    if let presetCode = effectivePresetCode {
+                        equalizer(presetCode: presetCode)
+                        profilesSection
+                    } else {
+                        LoadingRow()
+                    }
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 14)
+                .padding(.bottom, 20)
+                .frame(maxWidth: 820, minHeight: geometry.size.height, alignment: .top)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var listeningMode: some View {
+        VStack(alignment: .leading, spacing: 8) {
             if let mode = effectiveMode {
                 if controller.listeningMode == nil {
                     StateNotReportedNote()
                 }
-
-                ModeSelector(
-                    options: [
-                        .init(value: .standard, title: "Standard", icon: "music.note"),
-                        .init(value: .backgroundMusic, title: "Background Music", icon: "sofa"),
-                        .init(value: .cinema, title: "Cinema", icon: "film"),
-                    ],
-                    selection: mode,
-                    select: { controller.setListeningMode($0) },
-                    diameter: 44
-                )
-                .padding(.vertical, 4)
-
-                if mode == .backgroundMusic {
-                    Picker("Speaker distance", selection: Binding(
-                        get: { controller.bgmRoomSize ?? .middle },
-                        set: { controller.setBGMRoomSize($0) }
+                HStack {
+                    Text("Listening Mode").font(.title3.bold())
+                    Spacer()
+                    Picker("Listening Mode", selection: Binding(
+                        get: { mode },
+                        set: { controller.setListeningMode($0) }
                     )) {
-                        ForEach(BGMRoomSize.allCases) { size in
-                            Text(size.label).tag(size)
+                        ForEach(ListeningMode.allCases) { option in
+                            Text(option.label).tag(option)
                         }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 410, alignment: .trailing)
+                }
+                if mode == .backgroundMusic {
+                    HStack {
+                        Text("Speaker distance")
+                        Spacer()
+                        Picker("Speaker distance", selection: Binding(
+                            get: { controller.bgmRoomSize ?? .middle },
+                            set: { controller.setBGMRoomSize($0) }
+                        )) {
+                            ForEach(BGMRoomSize.allCases) { size in
+                                Text(size.label).tag(size)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(maxWidth: 410, alignment: .trailing)
                     }
                 }
             } else {
                 LoadingRow()
-            }
-
-            if let presetCode = effectivePresetCode {
-                equalizer(presetCode: presetCode)
-                profilesSection
             }
         }
     }
@@ -72,20 +106,36 @@ struct SoundSection: View {
         // label instead of pretending the equalizer is off.
         let known = EqualizerPreset(rawValue: presetCode)
 
-        Picker("Equalizer", selection: Binding(
-            get: { known },
-            set: { if let preset = $0 { controller.setEqualizerPreset(preset) } }
-        )) {
-            if known == nil {
-                Text("Personalized").tag(EqualizerPreset?.none)
+        VStack(spacing: 9) {
+            HStack {
+                Text("Equalizer").font(.title3.bold()).padding(.leading, 5)
+                Spacer()
+                Picker("Equalizer", selection: Binding(
+                    get: { known },
+                    set: { if let preset = $0 { controller.setEqualizerPreset(preset) } }
+                )) {
+                    if known == nil {
+                        Text("Personalized").tag(EqualizerPreset?.none)
+                    }
+                    ForEach(EqualizerPreset.allCases) { preset in
+                        Text(preset.label).tag(Optional(preset))
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
             }
-            ForEach(EqualizerPreset.allCases) { preset in
-                Text(preset.label).tag(Optional(preset))
-            }
-        }
 
-        if known == .custom {
-            customBands
+            if known == .custom {
+                customBands.soundPanel()
+            } else {
+                VStack(spacing: 10) {
+                    Image(systemName: "slider.vertical.3").font(.largeTitle).foregroundStyle(.secondary)
+                    Button("Switch to Custom") { controller.setEqualizerPreset(.custom) }
+                        .help("Enable the ten-band equalizer")
+                }
+                .frame(minHeight: 100, maxHeight: 230)
+                .soundPanel()
+            }
         }
     }
 
@@ -96,32 +146,30 @@ struct SoundSection: View {
     }
 
     private var profilesSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Profiles").foregroundStyle(.secondary)
-                Spacer()
-                Button("Save Current…") {
-                    guard let bands = reportedBands,
-                          let name = ProfilePrompt.askForName(
-                            title: "Save Equalizer Profile",
-                            message: "Save the current equalizer curve on this Mac.",
-                            suggested: "My Profile", confirm: "Save"
-                          ) else { return }
-                    profileStore.add(name: name, bands: bands)
-                }
-                .disabled(reportedBands == nil)
-                .controlSize(.small)
-            }
-            ForEach(profileStore.profiles) { profile in
-                HStack {
-                    Button(profile.name) { controller.setEqualizerBands(profile.bands) }
-                        .buttonStyle(.borderless)
-                    Spacer()
-                    if controller.equalizer?.preset == .custom && reportedBands == profile.bands {
-                        Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
-                            .accessibilityLabel("Active profile")
+        let active = controller.equalizer?.preset == .custom ? reportedBands.flatMap { profileStore.profile(matching: $0) } : nil
+        return HStack(spacing: 14) {
+            Text("Profiles").font(.title3.bold()).padding(.leading, 5)
+            Picker("Profiles", selection: Binding(
+                get: { active?.id },
+                set: { id in
+                    if let profile = profileStore.profiles.first(where: { $0.id == id }) {
+                        controller.setEqualizerBands(profile.bands)
                     }
-                    Menu {
+                }
+            )) {
+                Text("Choose Profile…").tag(UUID?.none).disabled(true)
+                ForEach(profileStore.profiles) { profile in
+                    Text(profile.name).tag(Optional(profile.id))
+                }
+            }
+            .labelsHidden()
+            .lineLimit(1)
+            .frame(maxWidth: 325, alignment: .leading)
+            .disabled(profileStore.profiles.isEmpty)
+            Spacer(minLength: 0)
+            Menu {
+                ForEach(profileStore.profiles) { profile in
+                    Menu(profile.name) {
                         Button("Rename…") {
                             if let name = ProfilePrompt.askForName(
                                 title: "Rename Profile", message: "Choose a new profile name.",
@@ -136,20 +184,28 @@ struct SoundSection: View {
                         Button("Delete…", role: .destructive) {
                             if ProfilePrompt.confirmDelete(profile.name) { profileStore.delete(profile.id) }
                         }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
                     }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .accessibilityLabel("Manage profile \(profile.name)")
                 }
+            } label: {
+                Image(systemName: "ellipsis.circle")
             }
-            if profileStore.profiles.isEmpty {
-                Text("Save an equalizer curve to use it again later.")
-                    .font(.caption).foregroundStyle(.secondary)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(profileStore.profiles.isEmpty)
+            .accessibilityLabel("Manage profiles")
+            .help("Rename, update or delete a profile")
+            Button("Save Current…") {
+                guard let bands = reportedBands,
+                      let name = ProfilePrompt.askForName(
+                        title: "Save Equalizer Profile",
+                        message: "Save the current equalizer curve on this Mac.",
+                        suggested: "My Profile", confirm: "Save"
+                      ) else { return }
+                profileStore.add(name: name, bands: bands)
             }
+            .disabled(reportedBands == nil)
         }
-        .padding(.vertical, 4)
     }
 
     private var customBands: some View {
@@ -158,15 +214,16 @@ struct SoundSection: View {
                 ForEach(Array(bands.enumerated()), id: \.offset) { index, gain in
                     VStack(spacing: 4) {
                         Text(gain > 0 ? "+\(gain)" : "\(gain)")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(gain == 0 ? .tertiary : .secondary)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
 
                         VerticalFader(value: gain, range: SonyCommands.bandGainRange) { newGain in
                             var updated = bands
                             updated[index] = newGain
                             controller.setEqualizerBands(updated)
                         }
-                        .frame(width: 24, height: 96)
+                        .frame(width: 24)
+                        .frame(minHeight: 68, idealHeight: 80, maxHeight: 200)
                         .accessibilityLabel("Band \(index + 1) of \(bands.count)")
                         .accessibilityValue("\(gain)")
                     }
@@ -177,10 +234,10 @@ struct SoundSection: View {
             HStack {
                 Text("Low")
                 Spacer()
-                Button("Reset to Flat") {
+                Button("Reset") {
                     controller.setEqualizerBands(Array(repeating: 0, count: SonyCommands.defaultBandCount))
                 }
-                .buttonStyle(.glass)
+                .help("Reset to Flat")
                 .controlSize(.small)
                 .disabled(bands.allSatisfy { $0 == 0 })
                 Spacer()
@@ -189,6 +246,5 @@ struct SoundSection: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 4)
     }
 }

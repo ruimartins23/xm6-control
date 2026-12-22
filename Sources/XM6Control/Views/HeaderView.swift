@@ -1,45 +1,53 @@
 import SwiftUI
 import SonyHeadphonesKit
 
-/// The product, its name and battery at the top of the form, the way System Settings
-/// opens a Bluetooth device's page.
 struct HeaderView: View {
     @EnvironmentObject private var controller: HeadphonesController
 
     var body: some View {
-        Section {
-            VStack(spacing: 8) {
-                HeadphoneImage()
-                    .frame(height: 120)
-                    .shadow(color: .black.opacity(0.3), radius: 12, y: 8)
-                    .padding(.bottom, 4)
+        VStack(spacing: 8) {
+            HeadphoneImage()
+                .frame(width: 144, height: 144)
+                .shadow(color: .black.opacity(0.15), radius: 10, y: 6)
+                .accessibilityHidden(true)
 
-                Text(controller.deviceName ?? "WH-1000XM6")
-                    .font(.title2.weight(.semibold))
+            Text(controller.deviceName ?? "WH-1000XM6")
+                .font(.title2.bold())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
-                HStack(spacing: 12) {
-                    battery
-                    if let playing = controller.devices?.first(where: \.isPlayback)?.name {
-                        Label(playing, systemImage: "speaker.wave.2.fill")
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                .font(.callout)
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(controller.connectionState == .connected ? Color.green : .secondary)
+                    .frame(width: 9, height: 9)
+                Text(status)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 8)
+
+            if controller.connectionState == .connected {
+                if let battery = controller.battery {
+                    BatteryLabel(level: battery.level, isCharging: battery.isCharging)
+                } else {
+                    Text(controller.initialStateTimedOut ? "Battery unavailable" : "Loading battery…")
+                        .foregroundStyle(.secondary)
+                }
+                if let playing = controller.devices?.first(where: \.isPlayback)?.name {
+                    Label(playing, systemImage: "speaker.wave.2.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
         }
-        .listRowBackground(Color.clear)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
     }
 
-    @ViewBuilder
-    private var battery: some View {
-        if let battery = controller.battery {
-            BatteryLabel(level: battery.level, isCharging: battery.isCharging)
-        } else {
-            Text(controller.initialStateTimedOut ? "Battery level not reported" : "Loading battery\u{2026}")
-                .foregroundStyle(.tertiary)
+    private var status: String {
+        switch controller.connectionState {
+        case .connected: "Connected"
+        case .connecting, .initializing: "Connecting…"
+        case .searching: "Searching…"
+        case .disconnected, .failed: "Not Connected"
         }
     }
 }

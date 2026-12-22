@@ -2,8 +2,7 @@ import SwiftUI
 import ServiceManagement
 import SonyHeadphonesKit
 
-/// App preferences, in the standard ⌘, window rather than as checkboxes under the
-/// headphone controls they have nothing to do with.
+/// Shared by the dashboard and the menu bar’s standalone Settings scene.
 struct SettingsView: View {
     @EnvironmentObject private var controller: HeadphonesController
     @EnvironmentObject private var settings: AppSettings
@@ -32,9 +31,9 @@ struct SettingsView: View {
             }
 
             Section {
-                Toggle("Show only in the menu bar", isOn: $settings.menuBarOnly)
+                Toggle("Start in the menu bar", isOn: $settings.startInMenuBar)
             } footer: {
-                Text("Starts without a window or Dock icon. Choose Open XM6 Control in the menu bar to show the window.")
+                Text("Start without opening the main window. The Dock icon appears while the window is open. Closing it keeps XM6 Control in the menu bar.")
             }
 
             Section {
@@ -76,7 +75,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 560)
     }
 
     private var protocolText: String {

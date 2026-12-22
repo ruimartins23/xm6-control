@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 /// Remembers the dashboard's window so "open the app" can mean "show the window that
 /// is already there" rather than "make another one".
@@ -12,7 +13,26 @@ final class MainWindowTracker {
     static let shared = MainWindowTracker()
 
     /// Weak, so a window SwiftUI has released doesn't keep being offered back.
-    weak var window: NSWindow?
+    private weak var window: NSWindow?
+    private var closeObservation: AnyCancellable?
+
+    /// Only the dashboard drives the Dock icon. Minimizing it or opening a
+    /// menu bar popover must not be treated as closing the window.
+    func track(_ dashboard: NSWindow) {
+        guard window !== dashboard else { return }
+        window = dashboard
+        closeObservation = NotificationCenter.default.publisher(
+            for: NSWindow.willCloseNotification, object: dashboard
+        ).sink { [weak self] _ in
+            self?.window = nil
+            self?.closeObservation = nil
+            NSApp.setActivationPolicy(.accessory)
+        }
+        if NSApp.activationPolicy() != .regular {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
 
     /// Brings the existing dashboard to the front, restoring it from the Dock if it
     /// was minimized. Returns false when there is no live dashboard window, so the
@@ -39,23 +59,15 @@ final class MainWindowTracker {
 /// Reports the window a view ends up in. A SwiftUI view has no direct handle on its
 /// `NSWindow`; this zero-size AppKit view picks it up once it is attached.
 struct DashboardWindowReader: NSViewRepresentable {
-    let onWindow: (NSWindow) -> Void
+    func makeNSView(context: Context) -> Reader { Reader() }
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        report(from: view)
-        return view
-    }
+    func updateNSView(_ nsView: Reader, context: Context) {}
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        report(from: nsView)
-    }
-
-    private func report(from view: NSView) {
-        // The view isn't in a window yet when it is created; look on the next pass.
-        DispatchQueue.main.async {
-            if let window = view.window {
-                onWindow(window)
+    final class Reader: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window, !ProbeMode.active {
+                MainWindowTracker.shared.track(window)
             }
         }
     }

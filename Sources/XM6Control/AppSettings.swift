@@ -3,19 +3,15 @@ import AppKit
 import ServiceManagement
 
 /// App-level preferences, as opposed to headphone settings.
-/// LSUIElement keeps the Dock icon hidden until the user opts into regular mode.
+/// Preserve the existing preference key across updates.
 @MainActor
 final class AppSettings: ObservableObject {
     private static let menuBarOnlyKey = "menuBarOnly"
 
-    /// `true` runs as a menu bar accessory: no Dock icon, no app-switcher entry, the
-    /// menu bar panel is the whole interface. `false` is a normal Mac app.
-    @Published var menuBarOnly: Bool {
+    /// Only controls startup. The main window owns Dock visibility after launch.
+    @Published var startInMenuBar: Bool {
         didSet {
-            guard oldValue != menuBarOnly else { return }
-            UserDefaults.standard.set(menuBarOnly, forKey: Self.menuBarOnlyKey)
-            NSApp.setActivationPolicy(menuBarOnly ? .accessory : .regular)
-            if !menuBarOnly { NSApp.activate() }
+            UserDefaults.standard.set(startInMenuBar, forKey: Self.menuBarOnlyKey)
         }
     }
 
@@ -32,7 +28,7 @@ final class AppSettings: ObservableObject {
     private var activeObserver: NSObjectProtocol?
 
     init() {
-        menuBarOnly = UserDefaults.standard.bool(forKey: Self.menuBarOnlyKey)
+        startInMenuBar = UserDefaults.standard.bool(forKey: Self.menuBarOnlyKey)
         refreshLaunchAtLogin()
         // Pick up a change made in System Settings while the app was in the background.
         activeObserver = NotificationCenter.default.addObserver(

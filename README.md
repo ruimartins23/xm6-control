@@ -28,9 +28,9 @@
 | Automatic power off | ✅ |
 | Menu bar quick controls | ✅ full control without opening the app |
 | Desktop & Notification Center widget | ✅ WidgetKit, small, medium and large: battery, noise control, listening mode and equalizer |
-| Menu-bar-only mode | ✅ optional, hides the Dock icon; on by choice, not by default |
+| Menu bar startup | ✅ optional background launch, Dock icon while the main window is open |
 | Light and dark appearance | ✅ every surface tone resolves per system appearance |
-| Adaptive layout | ✅ two columns in a wide window, one in a narrow one |
+| Main window | ✅ Sound, Devices, Behavior and Settings in a sidebar with battery and connection status |
 
 The app is **event-driven**: 0% CPU at idle, no polling, negligible battery impact. Nothing animates continuously; motion is limited to feedback on your own input and to state changes.
 
@@ -59,9 +59,9 @@ On first launch macOS asks for Bluetooth permission. Click **Allow**. Make sure 
   <img src="docs/menu-bar.png" alt="The menu bar panel with noise control, listening mode and equalizer" width="330">
 </p>
 
-By default XM6 Control behaves like a normal Mac app: a Dock icon, and a window when you open it. The menu bar panel is always there too, so quick changes never need the window.
+The Dock icon appears when you open the main window and stays while it is minimized. Closing the window hides the Dock icon and leaves XM6 Control running in the menu bar.
 
-Turn on **Show only in the menu bar** in Settings (⌘,) to start without a Dock icon or window, including at login. The app still connects to the headphones and updates the widget. Choose **Open XM6 Control** in the menu bar panel to show the dashboard, or click the gear to change Settings.
+Turn on **Start in the menu bar** in Settings (⌘,) to start without a Dock icon or window, including at login. The app still connects to the headphones and updates the widget. Choose **Open XM6 Control** in the menu bar panel to show the dashboard, or click the gear to change Settings.
 
 ### Headphone connection
 
@@ -73,7 +73,7 @@ Adapted from [PR #8](https://github.com/ruimartins23/xm6-control/pull/8) and [PR
 
 ### Equalizer profiles
 
-Use **Save Current…** in Sound to save the curve reported by the headphones. Click a profile to apply it, or use its menu to rename, update or delete it. Profiles are stored on this Mac and can also be applied from the menu bar equalizer menu. Applying one replaces the headphones' single custom curve. Bass Boost, Vocal and Treble Boost are included as starting points.
+Use **Save Current…** in Sound to save the curve reported by the headphones. Choose a curve from **Profiles** to apply it. Use the **…** menu to rename, update or delete a saved profile. Profiles are stored on this Mac and can also be applied from the menu bar equalizer menu. Applying one replaces the headphones' single custom curve. Bass Boost, Vocal and Treble Boost are included as starting points.
 
 ### Widget
 
@@ -97,7 +97,7 @@ Ad-hoc-signed apps get a new identity every build, so macOS re-asks for Bluetoot
 
 ### Artwork
 
-`Sources/XM6Control/Resources/headphones.png` drives two things: the image at the top of the dashboard, and the app icon. The build script trims it to its opaque bounds and generates `AppIcon.icns` from it, so the Dock icon is the headphones themselves. A checkout without that file falls back to original vector artwork for both.
+`Sources/XM6Control/Resources/headphones.png` drives two things: the image in the sidebar, and the app icon. The build script trims it to its opaque bounds and generates `AppIcon.icns` from it, so the Dock icon is the headphones themselves. A checkout without that file falls back to original vector artwork for both.
 
 To use a photo of your own headphones instead, replace that file (a real PNG with a transparent background, not a WebP), or drop one at `~/Library/Application Support/XM6 Control/headphones.png` to change the in-app image without a rebuild.
 
@@ -144,7 +144,7 @@ Turn on **Write protocol log** in Settings to capture a hex transcript of every 
 | Bluetooth permission prompt after rebuild | Expected with ad-hoc signing. See the `XM6Dev` certificate setup above |
 | A section shows "not reported" or "Device list unavailable" | That query wasn't answered; the other controls still work. Turn on the protocol log in Settings and open an issue with the log |
 | Menu bar icon missing | The app may not be running. Launch it again |
-| No Dock icon and no window | "Show only in the menu bar" is enabled. Turn it off in Settings (gear button in the menu bar panel) |
+| No Dock icon and no window | "Start in the menu bar" is enabled. Turn it off in Settings (gear button in the menu bar panel) |
 | Widget says "Not Connected" | The app has to be running for the widget to work. Launch XM6 Control |
 | Widget shows an old layout | macOS caches widgets. Remove the widget and add it again |
 

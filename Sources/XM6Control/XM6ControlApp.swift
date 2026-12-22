@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var widgetBridge: WidgetBridge?
 
     var quietLaunch: Bool {
-        ProbeMode.active || settings.menuBarOnly
+        ProbeMode.active || settings.startInMenuBar
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -60,15 +60,17 @@ struct XM6ControlApp: App {
                 .environmentObject(appDelegate.controller)
                 .environmentObject(appDelegate.settings)
                 .environmentObject(profiles)
-                .background(DashboardWindowReader { MainWindowTracker.shared.window = $0 })
-                .frame(minWidth: 420, idealWidth: 460, maxWidth: 640, minHeight: 520, idealHeight: 760)
+                .background(DashboardWindowReader())
+                .frame(minWidth: 800, minHeight: 540)
         }
         .defaultLaunchBehavior(appDelegate.quietLaunch ? .suppressed : .automatic)
         .restorationBehavior(appDelegate.quietLaunch ? .disabled : .automatic)
-        .windowResizability(.contentSize)
+        .defaultSize(width: 900, height: 600)
+        .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            DashboardSettingsCommands()
         }
 
         // Menu bar controls: always one click away, even with the main window closed.
@@ -87,6 +89,7 @@ struct XM6ControlApp: App {
 
         Settings {
             SettingsView()
+                .frame(width: 480, height: 560)
                 .environmentObject(appDelegate.controller)
                 .environmentObject(appDelegate.settings)
                 .environmentObject(profiles)
