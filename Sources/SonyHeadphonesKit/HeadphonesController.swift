@@ -444,6 +444,12 @@ public final class HeadphonesController: ObservableObject {
             protocolVersion = version
             initRetryTask?.cancel()
             connectTimeoutTask?.cancel()
+            // The reply proves the init arrived. If its ACK was lost, nothing else
+            // would ever release the queue: the init has no ACK timeout.
+            if awaitingAck {
+                sequenceNumber ^= 0x01
+                awaitingAck = false
+            }
             connectionState = .connected
             connectedSince = Date()
             requestFullState()
