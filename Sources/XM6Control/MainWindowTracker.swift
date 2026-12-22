@@ -12,7 +12,31 @@ final class MainWindowTracker {
     static let shared = MainWindowTracker()
 
     /// Weak, so a window SwiftUI has released doesn't keep being offered back.
-    weak var window: NSWindow?
+    private(set) weak var window: NSWindow?
+
+    static let defaultSize = CGSize(width: 470, height: 780)
+
+    func attach(_ window: NSWindow) {
+        guard window !== self.window else { return }
+        self.window = window
+        shrinkOldLayout(window)
+    }
+
+    /// The dashboard used to be one long column, so its window was saved around 1200
+    /// points tall. Once, bring that down to the current layout; sizes chosen after
+    /// that are kept.
+    private func shrinkOldLayout(_ window: NSWindow) {
+        let key = "didShrinkOldLayout"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+
+        let height = Self.defaultSize.height
+        guard window.frame.height > height, window.frame.width < 720 else { return }
+        var frame = window.frame
+        frame.origin.y += frame.height - height // keep the top edge where it was
+        frame.size.height = height
+        window.setFrame(frame, display: true)
+    }
 
     /// Brings the existing dashboard to the front, restoring it from the Dock if it
     /// was minimized. Returns false when there is no live dashboard window, so the

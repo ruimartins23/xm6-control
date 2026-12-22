@@ -11,7 +11,7 @@ import AppKit
 ///   2. `~/Library/Application Support/XM6 Control/headphones.png` (no rebuild needed)
 struct HeadphoneImage: View {
     var body: some View {
-        if let custom = Self.customImage() {
+        if let custom = Self.photo {
             Image(nsImage: custom)
                 .resizable()
                 .interpolation(.high)
@@ -21,7 +21,11 @@ struct HeadphoneImage: View {
         }
     }
 
-    static func customImage() -> NSImage? {
+    /// Loaded once: this view redraws on every state change, and reading the file from
+    /// disk each time is work with nothing to show for it.
+    private static let photo = customImage()
+
+    private static func customImage() -> NSImage? {
         if let url = Bundle.main.url(forResource: "headphones", withExtension: "png"),
            let image = NSImage(contentsOf: url) {
             return image

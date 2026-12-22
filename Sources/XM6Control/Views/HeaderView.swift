@@ -4,67 +4,54 @@ import SonyHeadphonesKit
 struct HeaderView: View {
     @EnvironmentObject private var controller: HeadphonesController
     @EnvironmentObject private var profileStore: EqualizerProfileStore
+    @Environment(\.openWindow) private var openWindow
 
-    /// Side-by-side in a wide window, stacked in a narrow one. Stacked artwork in a
-    /// wide window leaves a broad empty band either side of it.
-    var horizontal = false
+    /// Wide windows have room for a summary of the current state beside the name.
+    var showsSummary = false
 
     var body: some View {
-        Group {
-            if horizontal {
-                // A defined banner rather than artwork floating on the window: at wide
-                // sizes the space to the right of the name would otherwise read as a
-                // gap in the layout instead of deliberate breathing room.
-                HStack(spacing: 18) {
-                    artwork
-                        .frame(width: 112, height: 96)
-                    identity(alignment: .leading)
-                    Spacer(minLength: 16)
-                    glanceSummary
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .glassSurface(cornerRadius: Radius.card)
-            } else {
-                VStack(spacing: 10) {
-                    artwork
-                        .frame(height: 112)
-                    identity(alignment: .center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 2)
-            }
-        }
-    }
-
-    /// The product shot on a soft stage. The wash is a photographic pedestal behind
-    /// the subject, not a decorative blob.
-    ///
-    /// Stage and artwork are stacked rather than the stage being a `.background` of
-    /// the image: a background participates in the shadow, so the shadow was being
-    /// cast by the gradient's rectangle and showed up as a grey box behind the
-    /// headphones. Stacked, the shadow is cast only by the photo's own alpha.
-    private var artwork: some View {
-        ZStack {
-            Ellipse()
-                .fill(
-                    RadialGradient(
-                        colors: [Color.white.opacity(0.10), Color.clear],
-                        center: .center,
-                        startRadius: 2,
-                        endRadius: 62
-                    )
-                )
-                .blur(radius: 8)
-
+        HStack(spacing: 14) {
             HeadphoneImage()
-                .shadow(color: Color.black.opacity(0.45), radius: 10, y: 7)
+                .shadow(color: Color.black.opacity(0.35), radius: 8, y: 5)
+                .frame(width: 76, height: 76)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(controller.deviceName ?? "WH-1000XM6")
+                    .font(.title2.weight(.semibold))
+                    .lineLimit(1)
+                batteryStatus
+            }
+
+            Spacer(minLength: 12)
+
+            if showsSummary { glanceSummary }
+
+            actionsMenu
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// State summary for the wide layout. The banner is otherwise mostly empty at
-    /// that width, and the things worth knowing without scanning four cards are
-    /// exactly what is on the headphones right now.
+    /// Everything that acts on the app or the connection rather than on the sound. Used
+    /// rarely, so it takes one button instead of a row along the bottom of the window.
+    private var actionsMenu: some View {
+        Menu {
+            Button("Refresh") { controller.refreshState() }
+            Button("Open Desktop Widget") { openWindow(id: "desktop-widget") }
+            OpenSettingsButton()
+            Divider()
+            Button("Disconnect") { controller.disconnect() }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 17))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Refresh, widget, settings and disconnect")
+        .accessibilityLabel("More actions")
+    }
+
+    /// What is on the headphones right now, without scanning four cards for it.
     private var glanceSummary: some View {
         VStack(alignment: .leading, spacing: 5) {
             if let mode = controller.ambientSound?.mode {
@@ -101,15 +88,6 @@ struct HeaderView: View {
         case .noiseCancelling: return "Noise Canceling"
         case .ambientSound: return "Ambient Sound"
         case .off: return "Off"
-        }
-    }
-
-    private func identity(alignment: HorizontalAlignment) -> some View {
-        VStack(alignment: alignment, spacing: 7) {
-            Text(controller.deviceName ?? "WH-1000XM6")
-                .font(.title3.weight(.semibold))
-
-            batteryStatus
         }
     }
 

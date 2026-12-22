@@ -2,12 +2,17 @@ import SwiftUI
 import SonyHeadphonesKit
 
 struct DashboardView: View {
-    @EnvironmentObject private var controller: HeadphonesController
-    @Environment(\.openWindow) private var openWindow
+    /// What a narrow window shows below the header. The controls you reach for daily fit
+    /// without scrolling, and the set-once ones are a click away instead of below them.
+    enum Page: String, CaseIterable, Identifiable {
+        case sound, headphones
+        var id: Self { self }
+        var title: String { self == .sound ? "Sound" : "Headphones" }
+    }
 
-    /// Above this width the cards sit in two columns. Below it they stack. A single
-    /// column stretched to a wide window turns every card into a mostly-empty slab,
-    /// which is what made the interface look barren when resized.
+    @AppStorage("dashboardPage") private var page = Page.sound
+
+    /// Above this width everything fits side by side, so there is nothing to page.
     private static let twoColumnWidth: CGFloat = 720
     /// Content stops growing past this, so a maximised window centres the layout
     /// instead of stretching controls apart.
@@ -17,86 +22,61 @@ struct DashboardView: View {
         GeometryReader { geometry in
             let isWide = geometry.size.width >= Self.twoColumnWidth
 
-            ScrollView {
-                VStack(spacing: 14) {
-                    HeaderView(horizontal: isWide)
+            VStack(spacing: 12) {
+                HeaderView(showsSummary: isWide)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: Self.maxContentWidth)
 
-                    if isWide {
-                        HStack(alignment: .top, spacing: 14) {
-                            VStack(spacing: 14) {
-                                NoiseControlCard()
-                                SoundCard()
-                            }
-                            VStack(spacing: 14) {
-                                ConnectionCard()
-                                BehaviorCard()
-                            }
-                        }
-                    } else {
-                        NoiseControlCard()
-                        SoundCard()
-                        ConnectionCard()
-                        BehaviorCard()
+                VolumeSlider()
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: Self.maxContentWidth)
+
+                if !isWide {
+                    Picker("Section", selection: $page) {
+                        ForEach(Page.allCases) { Text($0.title).tag($0) }
                     }
-
-                    footer
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .padding(.horizontal, 16)
                 }
-                .frame(maxWidth: Self.maxContentWidth)
-                .frame(maxWidth: .infinity)
-                .padding(16)
+
+                ScrollView {
+                    Group {
+                        if isWide {
+                            HStack(alignment: .top, spacing: 14) {
+                                soundColumn
+                                headphonesColumn
+                            }
+                        } else if page == .sound {
+                            soundColumn.transition(.opacity)
+                        } else {
+                            headphonesColumn.transition(.opacity)
+                        }
+                    }
+                    .frame(maxWidth: Self.maxContentWidth)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    // Room for the card shadows, which the scroll view would clip.
+                    .padding(.top, 4)
+                    .padding(.bottom, 18)
+                    .animation(Motion.transition, value: page)
+                }
             }
+            .padding(.top, 10)
         }
     }
 
-    private var footer: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Button {
-                    openWindow(id: "desktop-widget")
-                } label: {
-                    Label("Widget", systemImage: "macwindow.on.rectangle")
-                        .frame(maxWidth: .infinity)
-                }
-                .help("Open the floating desktop widget")
-
-                Button {
-                    controller.refreshState()
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                        .frame(maxWidth: .infinity)
-                }
-                .help("Re-read every setting from the headphones")
-
-                Button(role: .destructive) {
-                    controller.disconnect()
-                } label: {
-                    Text("Disconnect")
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-
-            // App preferences live in the Settings window (also on ⌘,), rather than
-            // as checkboxes mixed in with the headphone controls.
-            HStack {
-                OpenSettingsButton()
-                    .buttonStyle(.borderless)
-                Spacer()
-                Text(footerText)
-                    .foregroundStyle(.tertiary)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+    private var soundColumn: some View {
+        VStack(spacing: 14) {
+            NoiseControlCard()
+            SoundCard()
         }
-        .padding(.top, 2)
     }
 
-    private var footerText: String {
-        switch controller.protocolVersion {
-        case .v2: return "Sony protocol v2"
-        case .v1: return "Sony protocol v1 (some features may be limited)"
-        case .unknown: return "Protocol version not identified"
+    private var headphonesColumn: some View {
+        VStack(spacing: 14) {
+            ConnectionCard()
+            BehaviorCard()
         }
     }
 }

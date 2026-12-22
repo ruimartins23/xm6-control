@@ -24,7 +24,7 @@ struct SpeakToChatSection: View {
                     }
 
                     SettingsRow("Pause playback when you talk") {
-                        Toggle("", isOn: Binding(
+                        Toggle("Pause playback when you talk", isOn: Binding(
                             get: { enabled },
                             set: { controller.setSpeakToChatEnabled($0) }
                         ))

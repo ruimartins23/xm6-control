@@ -48,7 +48,7 @@ struct XM6ControlApp: App {
                 .environmentObject(controller)
                 .environmentObject(settings)
                 .environmentObject(profiles)
-                .frame(minWidth: 380, idealWidth: 420, minHeight: 560, idealHeight: 680)
+                .frame(minWidth: 400, idealWidth: 470, minHeight: 480, idealHeight: 780)
                 .onAppear {
                     // The stored preference has to be pushed onto NSApp once the app is
                     // actually up; the bundle always launches as a regular app so that
@@ -62,6 +62,8 @@ struct XM6ControlApp: App {
                 }
         }
         .windowResizability(.contentSize)
+        // Without this the first window opens at SwiftUI's own 900 by 450.
+        .defaultSize(width: MainWindowTracker.defaultSize.width, height: MainWindowTracker.defaultSize.height)
         .commands {
             CommandGroup(replacing: .newItem) {}
         }

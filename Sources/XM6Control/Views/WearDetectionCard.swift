@@ -23,7 +23,7 @@ struct WearDetectionSection: View {
 
                 if let pauseWhenTakenOff = effectivePause {
                     SettingsRow("Pause playback when taken off") {
-                        Toggle("", isOn: Binding(
+                        Toggle("Pause playback when taken off", isOn: Binding(
                             get: { pauseWhenTakenOff },
                             set: { controller.setPauseWhenTakenOff($0) }
                         ))

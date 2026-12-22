@@ -15,7 +15,7 @@ struct ContentView: View {
             LinearGradient(
                 colors: [
                     Color(nsColor: .windowBackgroundColor),
-                    Color(nsColor: .underPageBackgroundColor),
+                    Surface.windowBottom,
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -41,7 +41,7 @@ struct ContentView: View {
         }
         // Registers this window as the dashboard, so reopening the app brings it
         // forward instead of creating a second one.
-        .background(WindowReader { MainWindowTracker.shared.window = $0 })
+        .background(WindowReader { MainWindowTracker.shared.attach($0) })
         // No explicit tint: selection follows the user's System Settings accent,
         // which is what every other Mac app does.
         .onAppear {

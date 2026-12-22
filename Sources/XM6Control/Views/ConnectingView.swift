@@ -5,25 +5,18 @@ struct ConnectingView: View {
     @EnvironmentObject private var controller: HeadphonesController
 
     var body: some View {
-        VStack(spacing: 16) {
-            ProgressView()
-                .controlSize(.large)
-            Text(statusText)
-                .font(.headline)
-                .foregroundStyle(.secondary)
-            if let name = controller.deviceName {
-                Text(name)
-                    .font(.subheadline)
-                    .foregroundStyle(.tertiary)
+        VStack(spacing: 18) {
+            HeadphoneImage()
+                .frame(height: 130)
+                .opacity(0.6)
+            Text(controller.deviceName ?? "WH-1000XM6")
+                .font(.title2.weight(.semibold))
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(controller.connectionState == .initializing ? "Reading settings\u{2026}" : "Connecting\u{2026}")
+                    .foregroundStyle(.secondary)
             }
         }
-    }
-
-    private var statusText: String {
-        switch controller.connectionState {
-        case .connecting: return "Connecting\u{2026}"
-        case .initializing: return "Talking to headphones\u{2026}"
-        default: return "Connecting\u{2026}"
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

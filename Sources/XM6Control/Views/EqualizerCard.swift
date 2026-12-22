@@ -7,7 +7,7 @@ struct EqualizerSection: View {
     @EnvironmentObject private var controller: HeadphonesController
     @EnvironmentObject private var profileStore: EqualizerProfileStore
 
-    private let columns = [GridItem(.adaptive(minimum: 92), spacing: 6)]
+    private let profileColumns = [GridItem(.adaptive(minimum: 118), spacing: 6)]
 
     private var effectivePresetCode: UInt8? {
         controller.equalizer?.presetCode ?? (controller.initialStateTimedOut ? EqualizerPreset.off.rawValue : nil)
@@ -43,7 +43,15 @@ struct EqualizerSection: View {
                         StateNotReportedBanner()
                     }
 
-                    LazyVGrid(columns: columns, spacing: 6) {
+                    // The headphones flag the equalizer as unavailable in these modes but
+                    // still accept and keep changes, so it is explained, not disabled.
+                    if let mode = controller.listeningMode, mode != .standard {
+                        Text("Not used in \(mode.label). Changes are kept for Standard.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    HStack(spacing: 6) {
                         ForEach(EqualizerPreset.allCases) { option in
                             presetChip(option, isSelected: option.rawValue == presetCode)
                         }
@@ -57,6 +65,12 @@ struct EqualizerSection: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    // The faders are their own picture of the custom curve.
+                    if !isCustomActive, let bands = reportedBands {
+                        EqualizerCurve(bands: bands)
+                            .transition(.opacity)
                     }
 
                     profilesSection
@@ -74,28 +88,28 @@ struct EqualizerSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
 
-            HStack(alignment: .bottom, spacing: 2) {
+            HStack(alignment: .bottom, spacing: 0) {
                 ForEach(Array(bands.enumerated()), id: \.offset) { index, gain in
                     bandFader(index: index, gain: gain)
+                        .frame(maxWidth: .infinity)
                 }
             }
             .frame(maxWidth: .infinity)
 
             HStack {
-                Text("Low")
+                Text("Low").foregroundStyle(.secondary)
                 Spacer()
-                Text("High")
+                Button("Reset to Flat") {
+                    controller.setEqualizerBands(
+                        Array(repeating: 0, count: SonyCommands.defaultBandCount)
+                    )
+                }
+                .controlSize(.small)
+                .disabled(bands.allSatisfy { $0 == 0 })
+                Spacer()
+                Text("High").foregroundStyle(.secondary)
             }
             .font(.caption2)
-            .foregroundStyle(.tertiary)
-
-            Button("Reset to flat") {
-                controller.setEqualizerBands(
-                    Array(repeating: 0, count: SonyCommands.defaultBandCount)
-                )
-            }
-            .controlSize(.small)
-            .disabled(bands.allSatisfy { $0 == 0 })
         }
     }
 
@@ -129,8 +143,6 @@ struct EqualizerSection: View {
     /// what switches the headphones to the custom slot.
     private var profilesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Divider()
-
             HStack {
                 Text("Profiles")
                     .font(.caption.weight(.semibold))
@@ -153,15 +165,11 @@ struct EqualizerSection: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                LazyVGrid(columns: columns, spacing: 6) {
+                LazyVGrid(columns: profileColumns, spacing: 6) {
                     ForEach(profileStore.profiles) { profile in
                         profileChip(profile)
                     }
                 }
-
-                Text("Right-click a profile to rename, update or delete it.")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
             }
         }
     }
@@ -169,45 +177,60 @@ struct EqualizerSection: View {
     private func profileChip(_ profile: EqualizerProfile) -> some View {
         let isActive = isCustomActive && reportedBands == profile.bands
 
-        return Button {
-            controller.setEqualizerBands(profile.bands)
-        } label: {
-            Text(profile.name)
-                .font(.caption.weight(isActive ? .semibold : .regular))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .padding(.horizontal, 6)
-                .foregroundStyle(isActive ? Color.white : Color.primary.opacity(0.85))
-                .controlSurface(
-                    RoundedRectangle(cornerRadius: Radius.control),
-                    isSelected: isActive
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressableButtonStyle(scale: 0.96))
-        .help(profile.name)
-        .accessibilityLabel("\(profile.name) equalizer profile")
-        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
-        .contextMenu {
-            Button("Apply") {
+        return HStack(spacing: 0) {
+            Button {
                 controller.setEqualizerBands(profile.bands)
+            } label: {
+                Text(profile.name)
+                    .font(.caption.weight(isActive ? .semibold : .regular))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
+                    .padding(.leading, 10)
+                    .contentShape(Rectangle())
             }
-            Button("Update with Current Curve") {
-                if let bands = reportedBands {
-                    profileStore.overwrite(profile.id, with: bands)
-                }
+            .buttonStyle(PressableButtonStyle(scale: 0.97))
+            .help(profile.name)
+            .accessibilityLabel("\(profile.name) equalizer profile")
+            .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+
+            // In plain sight as well as on right-click, which nobody finds by looking.
+            Menu {
+                profileActions(profile)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 10, weight: .semibold))
             }
-            .disabled(reportedBands == nil || reportedBands == profile.bands)
-            Button("Rename\u{2026}") {
-                rename(profile)
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .padding(.horizontal, 7)
+            .accessibilityLabel("Options for \(profile.name)")
+        }
+        .foregroundStyle(isActive ? Color.white : Color.primary.opacity(0.85))
+        .controlSurface(RoundedRectangle(cornerRadius: Radius.control), isSelected: isActive)
+        .contextMenu {
+            Button("Apply") { controller.setEqualizerBands(profile.bands) }
+            profileActions(profile)
+        }
+    }
+
+    @ViewBuilder
+    private func profileActions(_ profile: EqualizerProfile) -> some View {
+        Button("Update with Current Curve") {
+            if let bands = reportedBands {
+                profileStore.overwrite(profile.id, with: bands)
             }
-            Divider()
-            Button("Delete\u{2026}", role: .destructive) {
-                if ProfilePrompt.confirmDelete(profile.name) {
-                    profileStore.delete(profile.id)
-                }
+        }
+        .disabled(reportedBands == nil || reportedBands == profile.bands)
+        Button("Rename\u{2026}") {
+            rename(profile)
+        }
+        Divider()
+        Button("Delete\u{2026}", role: .destructive) {
+            if ProfilePrompt.confirmDelete(profile.name) {
+                profileStore.delete(profile.id)
             }
         }
     }

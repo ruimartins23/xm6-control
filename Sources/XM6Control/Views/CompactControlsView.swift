@@ -16,6 +16,7 @@ struct CompactControlsView: View {
             header
 
             if controller.connectionState == .connected {
+                VolumeSlider()
                 ancRow
 
                 if (controller.ambientSound?.mode ?? .noiseCancelling) == .ambientSound {
@@ -90,6 +91,8 @@ struct CompactControlsView: View {
                 BatteryGauge(level: battery.level, isCharging: battery.isCharging)
             }
         }
+        // The widget's close button sits in this corner.
+        .padding(.trailing, isDesktopWidget ? 14 : 0)
     }
 
     private var ancRow: some View {
@@ -197,7 +200,9 @@ struct CompactControlsView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                // Not `.plain`, which fades a disabled button: the device that is playing
+                // ended up fainter than the one that isn't.
+                .buttonStyle(PressableButtonStyle(scale: 0.985))
                 .disabled(!device.isConnected || device.isPlayback)
             }
         }
@@ -223,7 +228,7 @@ struct CompactControlsView: View {
         switch controller.connectionState {
         case .connecting, .initializing: return "Connecting\u{2026}"
         case .failed: return "Couldn't reach the headphones.\nMake sure they're on and paired."
-        default: return "Not connected."
+        default: return controller.lastError ?? "Not connected."
         }
     }
 
@@ -244,6 +249,7 @@ struct CompactControlsView: View {
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 13, weight: .medium))
+                    .frame(height: 16) // the symbols differ in height, the buttons shouldn't
                 Text(label).font(.caption2)
             }
             .frame(maxWidth: .infinity)

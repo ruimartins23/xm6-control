@@ -25,6 +25,17 @@ enum Surface {
     /// The same hairline where it falls away down the sides.
     static let cardEdgeBottom = dynamic(dark: .init(white: 0, alpha: 0.12), light: .init(white: 0, alpha: 0.07))
 
+    /// Foot of the window's background gradient: the window colour, a few percent down.
+    /// The system's own "under page" colour is a mid grey in light mode and looked dirty.
+    static let windowBottom = Color(nsColor: NSColor(name: nil) { appearance in
+        let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        var color = NSColor.windowBackgroundColor
+        appearance.performAsCurrentDrawingAppearance {
+            color = NSColor.windowBackgroundColor.blended(withFraction: isDark ? 0.22 : 0.06, of: .black) ?? color
+        }
+        return color
+    })
+
     /// Hairline between rows.
     static let separator = Color(nsColor: .separatorColor)
 

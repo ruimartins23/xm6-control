@@ -181,9 +181,9 @@ struct SectionLabel: View {
     }
 }
 
-/// A labeled group of controls *inside* a card. Lets several related settings share
-/// one surface, which is what keeps the dashboard from being a stack of identical
-/// panels with no visual ranking.
+/// A labeled group of controls *inside* a card, so related settings share one surface.
+/// Same heading as a card's own: a reader looking for "Equalizer" shouldn't find it
+/// ranked below "Connected Devices" because of how the panels happen to be grouped.
 struct CardSection<Content: View>: View {
     let title: String
     let icon: String?
@@ -197,7 +197,7 @@ struct CardSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionLabel(title: title, icon: icon)
+            SectionLabel(title: title, icon: icon, font: .headline, prominent: true)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
