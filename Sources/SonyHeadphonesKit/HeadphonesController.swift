@@ -17,7 +17,11 @@ public final class HeadphonesController: ObservableObject {
     @Published public private(set) var protocolVersion: ProtocolVersion = .unknown
     @Published public private(set) var pairedDevices: [PairedDeviceInfo] = []
 
-    @Published public private(set) var ambientSound: AmbientSoundState?
+    @Published public private(set) var ambientSound: AmbientSoundState? {
+        didSet {
+            if let ambientSound { lastUsedAmbientSound = ambientSound }
+        }
+    }
     @Published public private(set) var battery: BatteryStatus?
     @Published public private(set) var speakToChatEnabled: Bool?
     @Published public private(set) var speakToChatConfig: SpeakToChatConfigState?
@@ -45,6 +49,39 @@ public final class HeadphonesController: ObservableObject {
         }
     }
 
+    /// The ambient sound mode that the app selects when it connects to the
+    /// headphones. Persists across launches.
+    @Published public var ambientSoundOnConnect: AmbientSoundOnConnect {
+        didSet {
+            UserDefaults.standard.set(ambientSoundOnConnect.rawValue, forKey: "ambientSoundOnConnect")
+        }
+    }
+
+    /// The last ambient sound state that the app set or saw, for
+    /// `AmbientSoundOnConnect.lastUsed`. Persists across launches. Only the user
+    /// choices are kept: mode, ambient level and Focus on Voice.
+    private var lastUsedAmbientSound: AmbientSoundState? {
+        get {
+            guard let saved = UserDefaults.standard.dictionary(forKey: "lastUsedAmbientSound"),
+                  let mode = (saved["mode"] as? String).flatMap(AmbientSoundMode.init(rawValue:)),
+                  let level = saved["level"] as? Int,
+                  let focusOnVoice = saved["focusOnVoice"] as? Bool
+            else { return nil }
+            return AmbientSoundState(mode: mode, focusOnVoice: focusOnVoice, level: level)
+        }
+        set {
+            guard let newValue else {
+                UserDefaults.standard.removeObject(forKey: "lastUsedAmbientSound")
+                return
+            }
+            UserDefaults.standard.set([
+                "mode": newValue.mode.rawValue,
+                "level": newValue.level,
+                "focusOnVoice": newValue.focusOnVoice,
+            ], forKey: "lastUsedAmbientSound")
+        }
+    }
+
     private let connection = RFCOMMConnection()
     private let frameParser = FrameParser()
     private let protocolLog = ProtocolLog()
@@ -64,6 +101,8 @@ public final class HeadphonesController: ObservableObject {
 
     public init() {
         protocolLoggingEnabled = UserDefaults.standard.bool(forKey: "protocolLoggingEnabled")
+        ambientSoundOnConnect = UserDefaults.standard.string(forKey: "ambientSoundOnConnect")
+            .flatMap(AmbientSoundOnConnect.init(rawValue:)) ?? .noiseCancellingIfOff
         protocolLog.isEnabled = protocolLoggingEnabled
         connection.onEvent = { [weak self] event in
             guard let self else { return }
@@ -374,16 +413,12 @@ public final class HeadphonesController: ObservableObject {
             startStateTimeout()
 
         case .ambientSound(let state):
-            // On the first report after connecting, apply the user's preferred startup
-            // defaults: never sit in "Off" (use Noise Cancelling), and never keep an
-            // ambient level of 0 (use 15). Later reports (e.g. changes made on the
-            // headphones themselves) are mirrored untouched.
+            // On the first report after a connect, select the state that the user
+            // chose in `ambientSoundOnConnect`. The app mirrors later reports without
+            // change, for example a change made with the button on the headphones.
             if !didApplyConnectDefaults {
                 didApplyConnectDefaults = true
-                var desired = state
-                if desired.mode == .off { desired.mode = .noiseCancelling }
-                if desired.level == 0 { desired.level = 15 }
-                if desired != state {
+                if let desired = ambientSoundOnConnect.startupState(for: state, lastUsed: lastUsedAmbientSound) {
                     setAmbientSound(desired)
                     return
                 }
@@ -430,10 +465,12 @@ public final class HeadphonesController: ObservableObject {
     }
 
     private func requestFullState() {
-        // Ask for ambient sound in both known v2 dialects; the device answers whichever
-        // it speaks and (per the reference implementation) ignores the other.
+        // Ask for ambient sound in all known dialects; the device answers the ones it
+        // speaks and (per the reference implementation) ignores the others. The XM6
+        // gives its real state only for 0x19, and a placeholder for 0x17.
         enqueue(SonyCommands.buildAmbientSoundGet(subtype: 0x15))
         enqueue(SonyCommands.buildAmbientSoundGet(subtype: 0x17))
+        enqueue(SonyCommands.buildAmbientSoundGet(subtype: 0x19))
         enqueue(SonyCommands.buildBatteryGet())
         enqueue(SonyCommands.buildSpeakToChatEnabledGet())
         enqueue(SonyCommands.buildSpeakToChatConfigGet())
