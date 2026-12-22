@@ -61,6 +61,15 @@ public final class HeadphonesController: ObservableObject {
     private var connectRetryCount = 0
     private var connectTarget: (address: String, name: String?)?
     private var didApplyConnectDefaults = false
+    /// Write errors since the last ACK. One is survivable; a run of them is not.
+    private var writeFailureCount = 0
+    private static let maxWriteFailures = 3
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectAttempts = 0
+    private var connectedSince: Date?
+    /// Wait before each retry. After the last one, only a fresh Bluetooth
+    /// connection or the Connect button tries again.
+    private static let reconnectDelays: [UInt64] = [2, 5, 15]
 
     public init() {
         protocolLoggingEnabled = UserDefaults.standard.bool(forKey: "protocolLoggingEnabled")
@@ -93,6 +102,8 @@ public final class HeadphonesController: ObservableObject {
 
     public func connect(toAddress address: String, name: String?) {
         connectRetryCount = 0
+        reconnectAttempts = 0
+        connectedSince = nil
         connectTarget = (address, name)
         attemptConnect()
     }
@@ -128,9 +139,7 @@ public final class HeadphonesController: ObservableObject {
     private func handleConnectTimeout() {
         guard connectionState == .connecting || connectionState == .initializing else { return }
         guard connectRetryCount < 1 else {
-            lastError = "The headphones didn\u{2019}t answer. Make sure they\u{2019}re on and connected as an audio device, then try again."
-            connectionState = .failed(lastError ?? "")
-            connection.disconnect()
+            fail("The headphones didn\u{2019}t answer. Make sure they\u{2019}re on and connected as an audio device, then try again.")
             return
         }
         connectRetryCount += 1
@@ -138,11 +147,7 @@ public final class HeadphonesController: ObservableObject {
     }
 
     public func disconnect() {
-        ackTimeoutTask?.cancel()
-        initRetryTask?.cancel()
-        stateTimeoutTask?.cancel()
-        connectTimeoutTask?.cancel()
-        equalizerWriteTask?.cancel()
+        stopPendingWork()
         connectTarget = nil
         connection.disconnect()
         connectionState = .disconnected
@@ -251,13 +256,8 @@ public final class HeadphonesController: ObservableObject {
 
     private func resetSessionState() {
         sequenceNumber = 0
-        outgoingQueue.removeAll()
-        awaitingAck = false
-        ackTimeoutTask?.cancel()
-        initRetryTask?.cancel()
-        stateTimeoutTask?.cancel()
-        connectTimeoutTask?.cancel()
-        equalizerWriteTask?.cancel()
+        stopPendingWork()
+        writeFailureCount = 0
         initRetryCount = 0
         didApplyConnectDefaults = false
         initialStateTimedOut = false
@@ -277,6 +277,65 @@ public final class HeadphonesController: ObservableObject {
         protocolVersion = .unknown
     }
 
+    /// Drops everything still waiting to happen on the current session, so nothing
+    /// fires into a channel that is gone and overwrites the state that replaced it.
+    private func stopPendingWork() {
+        outgoingQueue.removeAll()
+        awaitingAck = false
+        ackTimeoutTask?.cancel()
+        initRetryTask?.cancel()
+        stateTimeoutTask?.cancel()
+        connectTimeoutTask?.cancel()
+        equalizerWriteTask?.cancel()
+        reconnectTask?.cancel()
+    }
+
+    // MARK: - Reconnecting
+
+    /// Retries a session that dropped while the headphones are still connected to
+    /// the Mac. Never pulls in headphones that are not, so it cannot take them away
+    /// from another device. Does nothing after `disconnect()`.
+    private func scheduleReconnect() {
+        // A session that held for a while earns a fresh set of retries; one that
+        // keeps dropping straight away does not, or this would loop forever.
+        if let since = connectedSince, Date().timeIntervalSince(since) > 60 {
+            reconnectAttempts = 0
+        }
+        connectedSince = nil
+        guard let target = connectTarget, reconnectAttempts < Self.reconnectDelays.count else { return }
+        let delay = Self.reconnectDelays[reconnectAttempts]
+        reconnectAttempts += 1
+        reconnect(to: target.address, after: delay)
+    }
+
+    private func reconnect(to address: String, after seconds: UInt64) {
+        reconnectTask?.cancel()
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+            guard let self, !Task.isCancelled, self.isIdle,
+                  self.connection.isDeviceConnected(address) else { return }
+            self.connectRetryCount = 0
+            self.attemptConnect()
+        }
+    }
+
+    private var isIdle: Bool {
+        switch connectionState {
+        case .disconnected, .failed: return true
+        default: return false
+        }
+    }
+
+    /// Ends the session with an error. The channel is always closed: the headset
+    /// serves only one, so holding a dead one locks every other client out.
+    private func fail(_ message: String) {
+        stopPendingWork()
+        connection.disconnect()
+        lastError = message
+        connectionState = .failed(message)
+        scheduleReconnect()
+    }
+
     private func handle(_ event: RFCOMMConnectionEvent) {
         switch event {
         case .opened:
@@ -284,7 +343,16 @@ public final class HeadphonesController: ObservableObject {
             beginHandshake()
 
         case .closed:
+            stopPendingWork()
             connectionState = .disconnected
+            scheduleReconnect()
+
+        case .deviceConnected(let address):
+            guard isIdle, let target = connectTarget,
+                  target.address.caseInsensitiveCompare(address) == .orderedSame else { return }
+            reconnectAttempts = 0
+            // The control service is not ready the instant the link comes up.
+            reconnect(to: target.address, after: 2)
 
         case .dataReceived(let bytes):
             protocolLog.log("RX", bytes)
@@ -293,8 +361,15 @@ public final class HeadphonesController: ObservableObject {
             }
 
         case .failed(let message):
-            lastError = message
-            connectionState = .failed(message)
+            fail(message)
+
+        case .writeFailed(let message):
+            protocolLog.log("TX", [], note: message)
+            writeFailureCount += 1
+            // The lost command is covered by the init retry or the ACK timeout.
+            if writeFailureCount >= Self.maxWriteFailures {
+                fail(message)
+            }
         }
     }
 
@@ -324,8 +399,7 @@ public final class HeadphonesController: ObservableObject {
     private func retryInitIfNeeded() {
         guard protocolVersion == .unknown else { return } // already got a reply
         guard initRetryCount < 2 else {
-            lastError = "The headphones didn't respond to the connection handshake."
-            connectionState = .failed(lastError ?? "")
+            fail("The headphones didn't respond to the connection handshake.")
             return
         }
         initRetryCount += 1
@@ -341,6 +415,7 @@ public final class HeadphonesController: ObservableObject {
                 return // duplicate/unexpected ACK, ignore
             }
             sequenceNumber = message.sequenceNumber
+            writeFailureCount = 0
             awaitingAck = false
             ackTimeoutTask?.cancel()
             sendNextQueuedCommand()
@@ -370,6 +445,7 @@ public final class HeadphonesController: ObservableObject {
             initRetryTask?.cancel()
             connectTimeoutTask?.cancel()
             connectionState = .connected
+            connectedSince = Date()
             requestFullState()
             startStateTimeout()
 
@@ -472,8 +548,10 @@ public final class HeadphonesController: ObservableObject {
 
     private func handleAckTimeout() {
         guard awaitingAck else { return }
-        // Give up waiting and move on; a stale reply arriving late will just be ignored
-        // since it won't match the (by-then-advanced) expected sequence number.
+        // Give up and move on. Advance the sequence bit as if the ACK had arrived:
+        // if it turns up late it then carries the current value and is ignored,
+        // instead of being taken as the ACK for the next command.
+        sequenceNumber ^= 0x01
         awaitingAck = false
         sendNextQueuedCommand()
     }

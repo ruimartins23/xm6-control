@@ -6,6 +6,10 @@ public enum RFCOMMConnectionEvent: Sendable {
     case closed
     case dataReceived([UInt8])
     case failed(String)
+    /// One frame could not be sent. The channel is still open.
+    case writeFailed(String)
+    /// A Bluetooth device connected to the Mac, by address.
+    case deviceConnected(String)
 }
 
 /// A short description of a paired classic-Bluetooth device, for UI display / manual
@@ -32,8 +36,22 @@ public final class RFCOMMConnection: NSObject {
     /// Guards the one-shot retry when a channel open fails outright.
     private var didRetryChannelOpen = false
 
+    private var connectNotification: IOBluetoothUserNotification?
+
     public override init() {
         super.init()
+        connectNotification = IOBluetoothDevice.register(
+            forConnectNotifications: self, selector: #selector(deviceDidConnect(_:device:)))
+    }
+
+    @objc private func deviceDidConnect(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        guard let address = device.addressString else { return }
+        onEvent?(.deviceConnected(address))
+    }
+
+    /// Whether the Mac currently has a Bluetooth link to this device.
+    public func isDeviceConnected(_ address: String) -> Bool {
+        Self.device(forAddress: address)?.isConnected() ?? false
     }
 
     // MARK: - Discovery
@@ -102,13 +120,17 @@ public final class RFCOMMConnection: NSObject {
                 onEvent?(.failed("Tried to write with no open channel"))
                 return
             }
-            var mutableBytes = bytes
-            let result = mutableBytes.withUnsafeMutableBytes { rawBuffer -> IOReturn in
-                guard let base = rawBuffer.baseAddress else { return kIOReturnBadArgument }
-                return channel.writeSync(base, length: UInt16(rawBuffer.count))
-            }
+            // `writeAsync`, not `writeSync`: this is the main thread, and a synchronous
+            // write stalls the UI for as long as the link is congested. The buffer has
+            // to outlive the call, so it is freed in `rfcommChannelWriteComplete`. If
+            // the channel is torn down first that callback never comes and the few
+            // bytes are leaked, which is safer than freeing memory still in use.
+            let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bytes.count)
+            buffer.initialize(from: bytes, count: bytes.count)
+            let result = channel.writeAsync(buffer, length: UInt16(bytes.count), refcon: buffer)
             if result != kIOReturnSuccess {
-                onEvent?(.failed("Write failed (code \(result))"))
+                buffer.deallocate()
+                onEvent?(.writeFailed("Write failed (code \(result))"))
             }
         }
     }
@@ -227,6 +249,12 @@ extension RFCOMMConnection: IOBluetoothRFCOMMChannelDelegate {
         guard let dataPointer, rfcommChannel === channel else { return }
         let bytes = Array(UnsafeRawBufferPointer(start: dataPointer, count: dataLength))
         onEvent?(.dataReceived(bytes))
+    }
+
+    public func rfcommChannelWriteComplete(_ rfcommChannel: IOBluetoothRFCOMMChannel!, refcon: UnsafeMutableRawPointer!, status error: IOReturn) {
+        refcon?.assumingMemoryBound(to: UInt8.self).deallocate()
+        guard rfcommChannel === channel, error != kIOReturnSuccess else { return }
+        onEvent?(.writeFailed("Write failed (code \(error))"))
     }
 
     public func rfcommChannelClosed(_ rfcommChannel: IOBluetoothRFCOMMChannel!) {
