@@ -171,7 +171,29 @@ public final class HeadphonesController: ObservableObject {
 
     public func setAmbientSound(_ state: AmbientSoundState) {
         ambientSound = state // optimistic; a NOTIFY will reconcile if the device disagrees
+        remember(state)
         enqueue(SonyCommands.buildAmbientSoundSet(state))
+    }
+
+    private func remember(_ state: AmbientSoundState) {
+        let defaults = UserDefaults.standard
+        defaults.set(state.mode.rawValue, forKey: "ambientMode")
+        defaults.set(state.level, forKey: "ambientLevel")
+        defaults.set(state.focusOnVoice, forKey: "ambientFocusOnVoice")
+    }
+
+    /// The saved mode, in the dialect the device just reported. Nil if nothing
+    /// has been saved yet, in which case the headphones are left as they are.
+    private func restoredAmbientSound(over reported: AmbientSoundState) -> AmbientSoundState? {
+        let defaults = UserDefaults.standard
+        guard let mode = defaults.string(forKey: "ambientMode").flatMap(AmbientSoundMode.init(rawValue:)) else {
+            return nil
+        }
+        var state = reported
+        state.mode = mode
+        state.level = defaults.integer(forKey: "ambientLevel")
+        state.focusOnVoice = defaults.bool(forKey: "ambientFocusOnVoice")
+        return state
     }
 
     public func setSpeakToChatEnabled(_ enabled: Bool) {
@@ -456,21 +478,18 @@ public final class HeadphonesController: ObservableObject {
             startStateTimeout()
 
         case .ambientSound(let state):
-            // On the first report after connecting, apply the user's preferred startup
-            // defaults: never sit in "Off" (use Noise Cancelling), and never keep an
-            // ambient level of 0 (use 15). Later reports (e.g. changes made on the
-            // headphones themselves) are mirrored untouched.
+            // On the first report after connecting, put back the mode last used.
+            // Later reports (e.g. changes made on the headphones themselves) are
+            // mirrored and remembered.
             if !didApplyConnectDefaults {
                 didApplyConnectDefaults = true
-                var desired = state
-                if desired.mode == .off { desired.mode = .noiseCancelling }
-                if desired.level == 0 { desired.level = 15 }
-                if desired != state {
+                if let desired = restoredAmbientSound(over: state), desired != state {
                     setAmbientSound(desired)
                     return
                 }
             }
             ambientSound = state
+            remember(state)
         case .battery(let status):
             battery = status
         case .speakToChatEnabled(let enabled):
