@@ -19,7 +19,11 @@
 | Equalizer presets (Off, Heavy, Clear, Hard, Soft, Custom) | ✅ XM6-native preset codes |
 | Custom equalizer | ✅ ten band faders, written live as you drag |
 | Equalizer profiles | ✅ save as many named curves as you like and switch between them, from the window or the menu bar |
+| Volume | ✅ the headphones' own volume, whichever device is playing |
 | Battery level + charging status | ✅ live updates |
+| Equalizer curve | ✅ shows what each preset actually does |
+| Reconnects by itself | ✅ when the headphones come back; steps aside if Sony's phone app takes over the controls |
+| Mode on connect | ✅ optional: a fixed noise control mode, or the last one used |
 | Multipoint device list with names | ✅ shows all connected devices |
 | Playback source switching ("Play here") | ✅ one click |
 | Speak-to-Chat (sensitivity + resume timing) | ✅ |
@@ -37,12 +41,14 @@ The app is **event-driven**: 0% CPU at idle, no polling, negligible battery impa
 ## Requirements
 
 - macOS 13+ (Liquid Glass styling on macOS 26+, graceful fallback below)
-- Xcode Command Line Tools (`xcode-select --install`). Full Xcode is not required
+- An Apple silicon or Intel Mac. The v1.0 download runs on Apple silicon only
 - A Sony WH-1000XM6 paired in **System Settings → Bluetooth**
 
 ## Install
 
-Build the installer:
+Download the DMG from [Releases](https://github.com/ruimartins23/xm6-control/releases/latest), open it, and drag **XM6 Control** onto the **Applications** shortcut. The first time you open it, macOS asks you to confirm: see [below](#the-first-open-is-blocked).
+
+Or build the same installer yourself. This needs the Xcode Command Line Tools (`xcode-select --install`), not full Xcode:
 
 ```sh
 git clone https://github.com/ruimartins23/xm6-control.git
@@ -50,13 +56,13 @@ cd xm6-control
 ./Scripts/make_dmg.sh
 ```
 
-That produces `dist/XM6-Control-1.0.dmg`. Open it and drag **XM6 Control** onto the **Applications** shortcut, the same way you would install any Mac app. To have it start with your Mac, turn on **Open at login** in Settings (⌘,).
+That produces a DMG in `dist/`. To have it start with your Mac, turn on **Open at login** in Settings (⌘,).
 
 On first launch macOS asks for Bluetooth permission. Click **Allow**. Make sure the headphones are powered on and connected as an audio device before hitting **Try Again** if the first connection races.
 
-### Opening a copy someone else built
+### The first open is blocked
 
-The app is signed, but not with an Apple Developer ID or notarized by Apple, so on another Mac the first open of a downloaded copy is blocked with a warning that Apple can't check it. To allow it once:
+The app is signed, but not with an Apple Developer ID or notarized by Apple, so the first open of a downloaded copy is blocked with a warning that Apple can't check it. To allow it once:
 
 - **macOS 15 and later:** try to open the app, then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
 - **macOS 13 and 14:** Control-click the app in Applications, choose **Open**, then **Open** again.
@@ -72,6 +78,8 @@ open ".build/XM6 Control.app"
 
 The script builds with SwiftPM, packages a double-clickable `.app`, generates the app icon, and signs the bundle. `make_dmg.sh` runs it for you, then packages a clean, strictly verified copy of the result.
 
+Run the tests with `swift test`. They cover the protocol and the connection logic against simulated headphones, so they need no hardware.
+
 ### Window or menu bar
 
 By default XM6 Control behaves like a normal Mac app: a Dock icon, and a window when you open it. The menu bar panel is always there too, so quick changes never need the window.
@@ -80,7 +88,7 @@ If you would rather it stay out of the way entirely, turn on **Show only in the 
 
 ### Equalizer profiles
 
-The headphones hold a single custom curve. Profiles live in the app instead, so you can keep as many as you want: applying one writes its curve into that slot. Shape a curve with the faders (or start from any preset), click **Save Current…**, and give it a name. Right-click a profile to rename it, overwrite it with the current curve, or delete it. Profiles also appear in the equalizer menu of the menu bar panel.
+The headphones hold a single custom curve. Profiles live in the app instead, so you can keep as many as you want: applying one writes its curve into that slot. Shape a curve with the faders (or start from any preset), click **Save Current…**, and give it a name. The **…** button on a profile renames it, overwrites it with the current curve, or deletes it. Profiles also appear in the equalizer menu of the menu bar panel.
 
 Three starters are included (Bass Boost, Vocal, Treble Boost). They are broad tilts shaped by band position, since the headphones don't publish each band's centre frequency; delete them if you don't want them, and they stay deleted.
 
@@ -102,7 +110,7 @@ The menu bar icon is drawn rather than taken from the photo. A menu bar image ha
 
 ## Architecture
 
-Two SwiftPM targets, cleanly separated:
+A library and an app, plus a small command line probe for developers (`XM6Probe`):
 
 ```
 Sources/
@@ -114,7 +122,7 @@ Sources/
 │   │   ├── Commands.swift      #   Payload builders + validating decoders
 │   │   └── HeadphonesEvent.swift # Typed events from raw payloads
 │   ├── Models/                 #   AmbientSoundState, EqualizerPreset, ...
-│   ├── RFCOMMConnection.swift  #   IOBluetooth RFCOMM channel management
+│   ├── Bluetooth/              #   IOBluetooth RFCOMM channel management
 │   ├── HeadphonesController.swift # Session orchestration, ACK/sequence, state
 │   └── ProtocolLog.swift       #   Optional hex-dump debug log
 └── XM6Control/                 # SwiftUI app
@@ -124,7 +132,7 @@ Sources/
 
 ### Protocol notes
 
-The XM6 speaks Sony's proprietary MDR protocol over RFCOMM (service UUID `96CC203E-5068-46ad-B32D-E316F5E069BA`): framed messages with an alternating sequence bit, per-frame ACKs, and two independent opcode tables. The XM6 generation moved several features to new command families relative to older 1000X models: the equalizer answers a different inquired type, wearing detection moved to the SYSTEM family, and multipoint management lives on the second message table. All command layouts used here were verified against a live WH-1000XM6 (firmware 3.x) via the built-in protocol log.
+The XM6 speaks Sony's proprietary MDR protocol over RFCOMM (service UUID `956C7B26-D49A-4BA8-B03F-B17D393CB6E2`): framed messages with an alternating sequence bit, per-frame ACKs, and two independent opcode tables. The XM6 generation moved several features to new command families relative to older 1000X models: the equalizer answers a different inquired type, wearing detection moved to the SYSTEM family, and multipoint management lives on the second message table. All command layouts used here were verified against a live WH-1000XM6 (firmware 3.x) via the built-in protocol log.
 
 Turn on **Write a protocol debug log** in Settings (⌘,) to capture a hex transcript of every frame at `~/Library/Application Support/XM6 Control/protocol.log`; **Show in Finder** next to it takes you there. That transcript is what makes adding features or supporting new firmware practical.
 
@@ -137,8 +145,9 @@ Turn on **Write a protocol debug log** in Settings (⌘,) to capture a hex trans
 | Stuck on "Connecting…", or "macOS reported no Bluetooth services" | Disconnect and reconnect the headphones. See [below](#stuck-on-connecting-disconnect-and-reconnect) |
 | Bluetooth permission prompt after rebuild | Expected with ad-hoc signing. See the `XM6Dev` certificate setup above |
 | A card shows "state not reported" | That query wasn't answered; controls still work. Enable debug logging and open an issue with the log |
+| No noise control mode is selected after connecting | The headphones give the same answer for Noise Canceling and Off when asked. Pick a mode, or set **Mode on connect** in Settings (⌘,) |
+| "Another device may have taken over the controls" | The headphones accept one controlling app at a time, and Sony's phone app took over. Click **Connect** to take the controls back |
 | Menu bar icon missing | The app may not be running. Launch it again |
-| The headphones switch from Off to Noise Cancelling when the app connects | Choose another mode in "Mode on connect" in Settings (⌘,) |
 | No Dock icon and no window | "Show only in the menu bar" is enabled. Uncheck it from the menu bar panel to get the window and Dock icon back |
 | The app quits when you close its window | XM6 Control keeps running in the menu bar when its window closes. If it quits instead, a utility with an "auto quit" feature (one that closes apps when their last window closes) is quitting it. Exclude XM6 Control in that utility |
 

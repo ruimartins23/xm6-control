@@ -15,7 +15,7 @@ APP_NAME="XM6 Control"
 APP_DIR=".build/${APP_NAME}.app"
 SIGN_IDENTITY="XM6Dev"
 
-./Scripts/build_app.sh
+UNIVERSAL=1 ./Scripts/build_app.sh
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${APP_DIR}/Contents/Info.plist")
 OUT_DIR="${REPO_DIR}/dist"

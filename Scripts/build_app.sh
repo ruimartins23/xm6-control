@@ -6,6 +6,9 @@
 # (self-signed code-signing certificate created via Keychain Access), the app is
 # signed with it so macOS keeps the Bluetooth permission grant across rebuilds.
 # Otherwise it falls back to ad-hoc signing, which re-prompts after every rebuild.
+#
+# UNIVERSAL=1 builds for both Apple silicon and Intel. make_dmg.sh sets it; a local
+# build only needs to run on this Mac.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -41,7 +44,17 @@ rm -rf "${APP_DIR}"
 mkdir -p "${APP_DIR}/Contents/MacOS"
 mkdir -p "${APP_DIR}/Contents/Resources"
 
-cp "${BUILD_DIR}/XM6Control" "${APP_DIR}/Contents/MacOS/XM6Control"
+if [ "${UNIVERSAL:-0}" = "1" ]; then
+    # One architecture at a time: building both in one go needs full Xcode.
+    echo "==> Building for the other architecture..."
+    if [ "$(uname -m)" = "arm64" ]; then OTHER_ARCH="x86_64"; else OTHER_ARCH="arm64"; fi
+    OTHER=(-c "${CONFIG}" --product XM6Control --triple "${OTHER_ARCH}-apple-macosx13.0" --scratch-path ".build/${OTHER_ARCH}")
+    swift build "${OTHER[@]}"
+    lipo -create "${BUILD_DIR}/XM6Control" "$(swift build "${OTHER[@]}" --show-bin-path)/XM6Control" \
+        -output "${APP_DIR}/Contents/MacOS/XM6Control"
+else
+    cp "${BUILD_DIR}/XM6Control" "${APP_DIR}/Contents/MacOS/XM6Control"
+fi
 cp "Sources/XM6Control/Resources/Info.plist" "${APP_DIR}/Contents/Info.plist"
 cp "Sources/XM6Control/Resources/AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
 
