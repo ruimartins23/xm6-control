@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import IOBluetooth
 import SonyHeadphonesKit
 
 @MainActor
@@ -7,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let controller = HeadphonesController()
     let settings = AppSettings()
     private var widgetBridge: WidgetBridge?
+    private var bluetoothNotification: IOBluetoothUserNotification?
 
     var quietLaunch: Bool {
         ProbeMode.active || settings.startInMenuBar
@@ -28,12 +30,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !ProbeMode.active else { return }
         if CommandLine.arguments.contains("--demo") {
             controller.loadDemoState()
-        } else if !controller.releaseWhenIdle && controller.connectionState == .disconnected {
+            return
+        }
+        bluetoothNotification = IOBluetoothDevice.register(
+            forConnectNotifications: self, selector: #selector(bluetoothConnected(_:device:)))
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(macDidWake(_:)), name: NSWorkspace.didWakeNotification, object: nil)
+        if !controller.releaseWhenIdle && controller.connectionState == .disconnected {
             controller.autoConnect()
         }
     }
 
+    @objc private nonisolated func bluetoothConnected(_ notification: IOBluetoothUserNotification,
+                                                     device: IOBluetoothDevice) {
+        guard let address = device.addressString else { return }
+        Task { @MainActor in controller.bluetoothDidConnect(address: address) }
+    }
+
+    @objc private func macDidWake(_ notification: Notification) {
+        controller.resumeIfConnected()
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        bluetoothNotification?.unregister()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         controller.disconnect()
     }
 

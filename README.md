@@ -71,6 +71,8 @@ Turn on **Start in the menu bar** in Settings (⌘,) to start without a Dock ico
 
 ### Headphone connection
 
+By default, XM6 Control listens for the headphones to reconnect to your Mac, even with the dashboard and menu closed. If the control channel drops while Bluetooth stays connected, the app makes two recovery attempts. Choosing **Disconnect** pauses automatic recovery until the next Bluetooth connection or a manual reconnect.
+
 In **Settings → Headphones**, choose **Mode on connect**. The default, **Noise Canceling if Off**, keeps the previous behavior for a real Off report. **No change** leaves the headphones alone. **Last used** restores the most recent mode, ambient level and Focus on Voice seen by this Mac. You can also choose Noise Canceling, Ambient Sound or Off directly.
 
 **Release controls when idle** is off by default. Turn it on to let Sony Sound Connect on your phone use the control channel. The Mac releases it 20 seconds after the dashboard and menu panel close or the last widget command, without disconnecting Bluetooth audio. With this option enabled, launching in the menu bar waits for the first use. The widget hides live readings while idle. Opening the controls or pressing a widget button reconnects. Resuming after an idle release keeps changes made on the phone.

@@ -21,6 +21,13 @@ protocol HeadphonesConnection: AnyObject {
 public struct PairedDeviceInfo: Identifiable, Equatable, Sendable {
     public let id: String // Bluetooth address string
     public let name: String
+    public let isConnected: Bool
+
+    init(id: String, name: String, isConnected: Bool = false) {
+        self.id = id
+        self.name = name
+        self.isConnected = isConnected
+    }
 }
 
 /// Opens and manages a classic-Bluetooth RFCOMM channel to a paired Sony headset,
@@ -51,7 +58,7 @@ public final class RFCOMMConnection: NSObject, HeadphonesConnection {
         return raw.compactMap { obj in
             guard let device = obj as? IOBluetoothDevice, let address = device.addressString else { return nil }
             let name = device.name ?? device.nameOrAddress ?? address
-            return PairedDeviceInfo(id: address, name: name)
+            return PairedDeviceInfo(id: address, name: name, isConnected: device.isConnected())
         }
     }
 

@@ -37,7 +37,7 @@ final class HeadphonesControllerTests: XCTestCase {
     private func makeController() -> (HeadphonesController, TestConnection) {
         let connection = TestConnection()
         let controller = HeadphonesController(connection: connection, pairedDevices: {
-            [PairedDeviceInfo(id: "test-device", name: "WH-1000XM6")]
+            [PairedDeviceInfo(id: "test-device", name: "WH-1000XM6", isConnected: true)]
         }, defaults: isolatedDefaults())
         controller.releaseWhenIdle = true
         return (controller, connection)
@@ -480,7 +480,85 @@ final class HeadphonesControllerTests: XCTestCase {
         XCTAssertNil(controller.lastError)
     }
 
-    func testLegacyRemoteCloseDoesNotYieldOrReconnect() async {
+    func testMenuReopensControlsAfterBluetoothReturnsInAlwaysConnectedMode() async {
+        let (controller, connection) = makeController()
+        defer { controller.disconnect() }
+        controller.releaseWhenIdle = false
+        await handshake(connection)
+        connection.onEvent?(.closed)
+        await settle()
+
+        controller.setControlSurface(UUID(), visible: true)
+        XCTAssertEqual(connection.addresses, ["test-device", "test-device"])
+        XCTAssertEqual(controller.connectionState, .connecting)
+    }
+
+    func testBluetoothReturnsAfterStartupFailureWithoutOpeningUI() async throws {
+        let connection = TestConnection()
+        var online = false
+        let controller = HeadphonesController(connection: connection, pairedDevices: {
+            [PairedDeviceInfo(id: "xm6", name: "WH-1000XM6", isConnected: online)]
+        }, defaults: isolatedDefaults())
+        defer { controller.disconnect() }
+        controller.autoConnect()
+        connection.onEvent?(.failed("offline"))
+        await settle()
+        XCTAssertEqual(controller.connectionState, .failed("offline"))
+        try await Task.sleep(for: .milliseconds(1200))
+        XCTAssertEqual(connection.addresses, ["xm6"], "Do not open an offline Bluetooth link")
+        controller.bluetoothDidConnect(address: "xm6")
+        controller.bluetoothDidConnect(address: "xm6")
+        online = true
+        try await Task.sleep(for: .milliseconds(1300))
+        XCTAssertEqual(connection.addresses, ["xm6", "xm6"])
+        await handshake(connection)
+        controller.bluetoothDidConnect(address: "xm6")
+        controller.resumeIfConnected()
+        XCTAssertEqual(controller.connectionState, .connected)
+        XCTAssertEqual(connection.addresses.count, 2)
+    }
+
+    func testManualDisconnectStaysClosedUntilNewHeadsetLink() async throws {
+        let (controller, connection) = makeController()
+        defer { controller.disconnect() }
+        controller.releaseWhenIdle = false
+        await handshake(connection)
+        connection.onEvent?(.closed)
+        await settle()
+        controller.disconnect()
+        controller.bluetoothDidConnect(address: "keyboard")
+        controller.resumeIfConnected()
+        controller.setControlSurface(UUID(), visible: true)
+        try await Task.sleep(for: .milliseconds(1300))
+        XCTAssertEqual(connection.addresses.count, 1)
+        XCTAssertEqual(controller.connectionState, .disconnected)
+        controller.bluetoothDidConnect(address: "test-device")
+        try await Task.sleep(for: .milliseconds(1300))
+        XCTAssertEqual(connection.addresses.count, 2)
+    }
+
+    func testIdleModeDoesNotAcquireControlsOnBluetoothOrWake() async throws {
+        let (controller, connection) = makeController()
+        defer { controller.disconnect() }
+        controller.bluetoothDidConnect(address: "test-device")
+        controller.resumeIfConnected()
+        try await Task.sleep(for: .milliseconds(1300))
+        XCTAssertTrue(connection.addresses.isEmpty)
+    }
+
+    func testAlwaysConnectedModeRecoversFromControlChannelLoss() async throws {
+        let (controller, connection) = makeController()
+        defer { controller.disconnect() }
+        controller.releaseWhenIdle = false
+        await handshake(connection)
+        connection.onEvent?(.closed)
+        try await Task.sleep(for: .milliseconds(1300))
+        XCTAssertEqual(connection.addresses.count, 2)
+        await handshake(connection)
+        XCTAssertEqual(controller.connectionState, .connected)
+    }
+
+    func testLegacyRemoteCloseDoesNotImmediatelyRetryOrYield() async {
         let (controller, connection) = makeController()
         defer { controller.disconnect() }
         controller.releaseWhenIdle = false

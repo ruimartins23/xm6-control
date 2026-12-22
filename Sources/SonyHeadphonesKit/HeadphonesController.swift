@@ -132,6 +132,10 @@ public final class HeadphonesController: ObservableObject {
     private var equalizerWriteTask: Task<Void, Never>?
     private var initRetryCount = 0
     private var connectRetryCount = 0
+    private var reconnectTask: Task<Void, Never>?
+    private var manuallyDisconnected = false
+    private static let reconnectDelays: [Duration] = [.seconds(1), .seconds(4)]
+    private var reconnectAttempt = 0
     private var connectTarget: (address: String, name: String?)?
     private var lastConnectTarget: (address: String, name: String?)?
     private var didApplyConnectDefaults = false
@@ -171,7 +175,8 @@ public final class HeadphonesController: ObservableObject {
     /// call `refreshPairedDevices()` and let the user pick manually via `connect(toAddress:)`.
     public func autoConnect() {
         refreshPairedDevices()
-        if let match = pairedDevices.first(where: { $0.name.localizedCaseInsensitiveContains("WH-1000XM6") }) {
+        let matches = pairedDevices.filter { $0.name.localizedCaseInsensitiveContains("WH-1000XM6") }
+        if let match = matches.first(where: \.isConnected) ?? matches.first {
             connect(toAddress: match.id, name: match.name)
         } else {
             lastError = "Couldn't find a paired \u{201c}WH-1000XM6\u{201d}. Pair it in System Settings \u{2192} Bluetooth first, or pick it from the list below."
@@ -181,6 +186,14 @@ public final class HeadphonesController: ObservableObject {
     }
 
     public func connect(toAddress address: String, name: String?) {
+        manuallyDisconnected = false
+        reconnectAttempt = 0
+        startConnection(toAddress: address, name: name)
+    }
+
+    private func startConnection(toAddress address: String, name: String?) {
+        reconnectTask?.cancel()
+        reconnectTask = nil
         usage.recordActivity()
         scheduleIdleDisconnect()
         connectRetryCount = 0
@@ -233,6 +246,13 @@ public final class HeadphonesController: ObservableObject {
     }
 
     public func disconnect() {
+        manuallyDisconnected = true
+        endSession()
+    }
+
+    private func endSession() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
         connectionGeneration += 1
         idleDisconnectTask?.cancel()
         pendingCommands.removeAll()
@@ -245,9 +265,72 @@ public final class HeadphonesController: ObservableObject {
     }
 
     private func fail(_ message: String) {
-        disconnect()
+        endSession()
         lastError = message
         connectionState = .failed(message)
+        scheduleReconnect()
+    }
+
+    /// A fresh Bluetooth link may arrive long after the app's startup attempt.
+    /// Give macOS time to publish the Sony service before opening RFCOMM.
+    public func bluetoothDidConnect(address: String) {
+        guard !isDemo, !releaseWhenIdle, canReconnect else { return }
+        // The notification can precede the paired device's isConnected flag.
+        if let lastConnectTarget {
+            guard lastConnectTarget.address == address else { return }
+        } else {
+            guard pairedDevicesProvider().contains(where: {
+                $0.id == address && $0.name.localizedCaseInsensitiveContains("WH-1000XM6")
+            }) else { return }
+        }
+        manuallyDisconnected = false
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        reconnectAttempt = 0
+        scheduleReconnect()
+    }
+
+    public func resumeIfConnected() {
+        guard !isDemo, !releaseWhenIdle, !manuallyDisconnected, canReconnect else { return }
+        if let target = connectedTarget() {
+            connect(toAddress: target.id, name: target.name)
+        } else if reconnectTask == nil {
+            reconnectAttempt = 0
+            scheduleReconnect()
+        }
+    }
+
+    private var canReconnect: Bool {
+        switch connectionState {
+        case .disconnected, .failed: true
+        default: false
+        }
+    }
+
+    private func connectedTarget() -> PairedDeviceInfo? {
+        pairedDevicesProvider().first { device in
+            guard device.isConnected else { return false }
+            if let lastConnectTarget { return device.id == lastConnectTarget.address }
+            return device.name.localizedCaseInsensitiveContains("WH-1000XM6")
+        }
+    }
+
+    private func scheduleReconnect() {
+        guard !isDemo, !releaseWhenIdle, !manuallyDisconnected, canReconnect,
+              reconnectAttempt < Self.reconnectDelays.count, reconnectTask == nil else { return }
+        let delay = Self.reconnectDelays[reconnectAttempt]
+        reconnectAttempt += 1
+        reconnectTask = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.reconnectTask = nil
+            guard !self.releaseWhenIdle, self.canReconnect else { return }
+            guard let target = self.connectedTarget() else {
+                self.scheduleReconnect()
+                return
+            }
+            self.startConnection(toAddress: target.id, name: target.name)
+        }
     }
 
     /// Each window or panel has its own identity; closing one must not release a
@@ -255,7 +338,12 @@ public final class HeadphonesController: ObservableObject {
     public func setControlSurface(_ id: UUID, visible: Bool) {
         guard !isDemo, usage.setSurface(id, visible: visible) else { return }
         scheduleIdleDisconnect()
-        if releaseWhenIdle && visible { connectIfNeeded() }
+        guard visible else { return }
+        if releaseWhenIdle {
+            connectIfNeeded()
+        } else if lastConnectTarget != nil {
+            resumeIfConnected()
+        }
     }
 
     private func connectIfNeeded() {
@@ -291,7 +379,7 @@ public final class HeadphonesController: ObservableObject {
         // Finish an accepted command before releasing; background state queries do
         // not extend the grace period.
         guard pendingCommands.isEmpty, !awaitingCommandAck, equalizerWriteTask == nil else { return }
-        disconnect()
+        endSession()
     }
 
     /// Re-requests all device state (e.g. after the initial read timed out).
@@ -461,13 +549,18 @@ public final class HeadphonesController: ObservableObject {
                 && !hasPendingWork {
                 // Clear the active target and timers; only fresh user activity should
                 // reacquire, not a surface that simply remained visible.
-                disconnect()
+                endSession()
                 lastError = "Another device is using the headphones. Click Connect or Try Again, or change a setting here, to take them back."
+                return
+            }
+            if !releaseWhenIdle {
+                endSession()
+                scheduleReconnect()
                 return
             }
             resetSessionState()
             connectionState = .disconnected
-            if releaseWhenIdle && connectTarget != nil
+            if connectTarget != nil
                 && (!usage.shouldRelease() || hasPendingWork) {
                 attemptConnect()
             }
@@ -555,6 +648,7 @@ public final class HeadphonesController: ObservableObject {
             initRetryTask?.cancel()
             connectTimeoutTask?.cancel()
             connectRetryCount = 0
+            reconnectAttempt = 0
             connectionState = .connected
             // A protocol reply can arrive even if the separate init ACK was lost.
             // Accepted commands still need a bounded way out of that wait.
