@@ -5,7 +5,7 @@
 > Sony ships its Sound Connect companion app for iOS and Android, but not for macOS. This project fills that gap with a first-class Mac experience: a Liquid Glass interface, a menu bar panel, and a floating desktop widget, all speaking Sony's native headphone protocol over Bluetooth RFCOMM.
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="XM6 Control dashboard showing ambient sound control, listening mode, equalizer, speak-to-chat and wearing detection" width="450">
+  <img src="docs/screenshot.png" alt="XM6 Control showing the volume slider, ambient sound control, listening mode and equalizer" width="450">
 </p>
 
 ---
