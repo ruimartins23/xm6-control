@@ -20,6 +20,8 @@ struct BehaviorCard: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 14) {
+                ButtonSection()
+                Divider()
                 SpeakToChatSection()
                 Divider()
                 WearDetectionSection()

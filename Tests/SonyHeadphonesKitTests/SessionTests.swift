@@ -225,4 +225,70 @@ struct SessionTests {
         #expect(controller.connectionState == .disconnected)
         #expect(headphones.connectCount == 1)
     }
+
+    // MARK: NC/AMB button
+
+    @Test func onePressIsReportedOnceEvenWhenResent() async {
+        let (controller, headphones) = await connected()
+        var seen: [ButtonPress] = []
+        let subscription = controller.buttonPresses.sink { seen.append($0) }
+        defer { subscription.cancel() }
+        let press = bytes("c9010f6b6579437573746f6d42746e54776f0000")
+
+        headphones.report(press, sequence: 1)
+        headphones.report(press, sequence: 1) // its ACK got lost
+        await pause(0.1)
+        #expect(seen == [.double])
+
+        headphones.report(press, sequence: 0)
+        #expect(await eventually { seen == [.double, .double] })
+    }
+
+    @Test func knowsWhenAnotherDeviceIsPlaying() async {
+        let (controller, headphones) = await connected()
+        #expect(!controller.isPlayingFromAnotherDevice) // no list yet
+
+        func list(playing: UInt8) -> [UInt8] {
+            [0x37, 0x02, 2]
+                + Array("AA:BB:CC:DD:EE:01".utf8) + [1, 0, 0, 0, 3] + Array("Mac".utf8)
+                + Array("AA:BB:CC:DD:EE:02".utf8) + [2, 0, 0, 0, 5] + Array("Phone".utf8)
+                + [playing]
+        }
+        headphones.report(list(playing: 2), type: .command2)
+        #expect(await eventually { controller.isPlayingFromAnotherDevice })
+        headphones.report(list(playing: 1), type: .command2)
+        #expect(await eventually { !controller.isPlayingFromAnotherDevice })
+    }
+
+    @Test(arguments: [true, false])
+    func noiseControlCycleShowsWhatTheHeadphonesKept(accepts: Bool) async {
+        var cycle: UInt8 = 0x02
+        let (controller, headphones) = await connected {
+            $0.reply = { payload in
+                guard payload.count > 1, payload[1] == 0x30 else { return nil }
+                if payload[0] == 0x68, accepts { cycle = payload[2] }
+                return [payload[0] + 1, 0x30, cycle]
+            }
+        }
+        #expect(await eventually { controller.noiseControlCycle == .noiseCancellingAmbient })
+        #expect(controller.ambientSound == nil) // same opcodes, different setting
+
+        controller.setNoiseControlCycle(.ambientOff)
+        #expect(await eventually { headphones.payloads(opcode: 0x68) == [[0x68, 0x30, 0x04]] })
+        await pause(0.1)
+        #expect(controller.noiseControlCycle == (accepts ? .ambientOff : .noiseCancellingAmbient))
+    }
+
+    @Test(arguments: [UInt8(0), 1]) // Noise Cancelling, Ambient Sound
+    func noiseControlComesBackInTheModeItWasIn(ambient: UInt8) async {
+        let (controller, headphones) = await connected()
+        controller.toggleNoiseControl() // nothing known yet, so nothing to switch
+        headphones.report([0x69, 0x19, 1, 1, ambient, 0, 0x0c, 0, 0])
+        _ = await eventually { controller.ambientSound != nil }
+        controller.toggleNoiseControl()
+        controller.toggleNoiseControl()
+        #expect(await eventually {
+            headphones.payloads(opcode: 0x68) == [[0x68, 0x17, 1, 0, 0, 0, 0x0c], [0x68, 0x17, 1, 1, ambient, 0, 0x0c]]
+        })
+    }
 }

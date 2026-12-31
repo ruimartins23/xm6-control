@@ -23,11 +23,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct XM6ControlApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var controller = HeadphonesController()
+    @StateObject private var controller: HeadphonesController
+    @StateObject private var button: ButtonControls
     @StateObject private var settings = AppSettings()
     @StateObject private var profiles = EqualizerProfileStore()
 
     init() {
+        // Presses have to work with every window closed, so this listens from launch.
+        let controller = HeadphonesController()
+        let button = ButtonControls(controller: controller)
+        _controller = StateObject(wrappedValue: controller)
+        _button = StateObject(wrappedValue: button)
+
         // A single-window app: with the system's "Prefer tabs" set to Always, macOS
         // would otherwise offer tab-bar controls that try to open another copy.
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -46,6 +53,7 @@ struct XM6ControlApp: App {
         WindowGroup(id: "main") {
             ContentView()
                 .environmentObject(controller)
+                .environmentObject(button)
                 .environmentObject(settings)
                 .environmentObject(profiles)
                 .frame(minWidth: 400, idealWidth: 470, minHeight: 480, idealHeight: 780)
