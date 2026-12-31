@@ -59,4 +59,21 @@ struct ProtocolTests {
     @Test func truncatedDeviceListIsRejected() {
         #expect(SonyCommands.decodeDeviceList([0x37, 0x02, 2, 0x35, 0x30]) == nil)
     }
+
+    @Test(arguments: [
+        ("c9010c6b6579437573746f6d42746e0000", ButtonPress.single),
+        ("c9010f6b6579437573746f6d42746e54776f0000", .double),
+        ("c901116b6579437573746f6d42746e54687265650000", .triple),
+        ("c901106b6579437573746f6d42746e486f6c640000", .hold),
+        ("c90100056f7041534d00", nil), // the effect of a single press, not the press
+        ("c9010c6b657943", nil), // cut short
+    ] as [(String, ButtonPress?)])
+    func buttonPresses(hex: String, press: ButtonPress?) { // the complete ones captured
+        #expect(SonyCommands.decodeButtonPress(bytes(hex)) == press)
+    }
+}
+
+func bytes(_ hex: String) -> [UInt8] {
+    let digits = Array(hex)
+    return stride(from: 0, to: digits.count, by: 2).compactMap { UInt8(String(digits[$0...($0 + 1)]), radix: 16) }
 }

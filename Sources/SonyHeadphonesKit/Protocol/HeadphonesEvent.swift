@@ -14,6 +14,8 @@ public enum HeadphonesEvent: Sendable {
     case bgmMode(enabled: Bool, roomSize: BGMRoomSize)
     case upmixCinema(Bool)
     case deviceList([MultipointDevice])
+    case buttonPress(ButtonPress)
+    case noiseControlCycle(NoiseControlCycle)
 }
 
 /// Dispatches an incoming payload to the right decoder.
@@ -44,6 +46,12 @@ public enum SonyEventDecoder {
         if SonyCommands.isAmbientSoundReply(opcode: opcode),
            let state = SonyCommands.decodeAmbientSound(payload) {
             return .ambientSound(state)
+        }
+        if let cycle = SonyCommands.decodeNoiseControlCycle(payload) {
+            return .noiseControlCycle(cycle)
+        }
+        if let press = SonyCommands.decodeButtonPress(payload) {
+            return .buttonPress(press)
         }
         if SonyCommands.isBatteryReply(opcode: opcode),
            let status = SonyCommands.decodeBattery(payload) {

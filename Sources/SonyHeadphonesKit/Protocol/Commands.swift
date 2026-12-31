@@ -173,6 +173,42 @@ public enum SonyCommands {
         return Int(payload[2])
     }
 
+    // MARK: - NC/AMB button
+    //
+    // The headphones log what is done on them as [0xc9, 0x01, key, value, details], where
+    // key and value are length-prefixed strings. A single press gives two entries, captured
+    // live: the effect (no key, value "opASM"), then the press itself (key "keyCustomBtn").
+    //
+    // One press always switches noise control, and only between the modes in
+    // `NoiseControlCycle`. Verified on a live XM6: 0x01 to 0x04 are accepted, while "no
+    // function" (0x00) and "play/pause" (0x20) are refused, here and through `fc 03`.
+
+    static func buildOperationLogEnable() -> [UInt8] {
+        [Opcode.logSetStatus, Subtype.operationLog, 0x00] // 0x00 = enabled
+    }
+
+    static func decodeButtonPress(_ payload: [UInt8]) -> ButtonPress? {
+        guard payload.count > 3, payload[0] == Opcode.logNotifyParam,
+              payload[1] == Subtype.operationLog else { return nil }
+        let end = 3 + Int(payload[2])
+        guard payload.count >= end else { return nil }
+        return ButtonPress(rawValue: String(decoding: payload[3..<end], as: UTF8.self))
+    }
+
+    static func buildNoiseControlCycleGet() -> [UInt8] {
+        [Opcode.ambientSoundControlGet, Subtype.noiseControlButton]
+    }
+
+    static func buildNoiseControlCycleSet(_ cycle: NoiseControlCycle) -> [UInt8] {
+        [Opcode.ambientSoundControlSet, Subtype.noiseControlButton, cycle.rawValue]
+    }
+
+    static func decodeNoiseControlCycle(_ payload: [UInt8]) -> NoiseControlCycle? {
+        guard payload.count == 3, payload[1] == Subtype.noiseControlButton,
+              isAmbientSoundReply(opcode: payload[0]) else { return nil }
+        return NoiseControlCycle(rawValue: payload[2])
+    }
+
     // MARK: - Equalizer (presets)
     //
     // The XM6 answers the EQEBB family only for inquired type 0x04

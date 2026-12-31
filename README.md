@@ -29,6 +29,7 @@
 | Speak-to-Chat (sensitivity + resume timing) | ✅ |
 | Wearing detection (pause when taken off) | ✅ |
 | Automatic power off | ✅ |
+| NC/AMB button | ✅ choose which modes one press switches between, and what two presses, three presses and a hold do |
 | Menu bar quick controls | ✅ full control without opening the app |
 | Floating desktop widget | ✅ draggable, all-Spaces, remembers position |
 | Menu-bar-only mode | ✅ optional, hides the Dock icon; on by choice, not by default |
@@ -91,6 +92,15 @@ If you would rather it stay out of the way entirely, turn on **Show only in the 
 The headphones hold a single custom curve. Profiles live in the app instead, so you can keep as many as you want: applying one writes its curve into that slot. Shape a curve with the faders (or start from any preset), click **Save Current…**, and give it a name. The **…** button on a profile renames it, overwrites it with the current curve, or deletes it. Profiles also appear in the equalizer menu of the menu bar panel.
 
 Three starters are included (Bass Boost, Vocal, Treble Boost). They are broad tilts shaped by band position, since the headphones don't publish each band's centre frequency; delete them if you don't want them, and they stay deleted.
+
+### NC/AMB button
+
+The button on the left ear cup tells apart one press, two presses, three presses and a hold. Set them under **NC/AMB Button**:
+
+- **Press once** always switches noise control; the headphones accept nothing else. You can choose between which modes: Noise Canceling, Ambient Sound and Off, or any two of them. The headphones store this, so it also applies to your phone.
+- **Press twice, three times, or hold** can play/pause, skip to the next or previous track, turn noise control off and back on, turn Speak-to-Chat on or off, or move to the next listening mode. They do nothing until you choose something, and need the app running and connected. With a second device connected, the media actions only work while the Mac is the one playing.
+
+If you set up Quick Access for the button in Sony's app, that still runs too, so leave those presses on **Do Nothing** here.
 
 ### Avoiding permission re-prompts across rebuilds
 

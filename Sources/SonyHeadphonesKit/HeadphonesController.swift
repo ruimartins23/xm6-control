@@ -44,6 +44,7 @@ public final class HeadphonesController: ObservableObject {
                 ["mode": mode.rawValue, "level": state.level, "focusOnVoice": state.focusOnVoice],
                 forKey: "lastUsedAmbientSound"
             )
+            if mode != .off { defaults.set(mode.rawValue, forKey: "lastActiveNoiseControl") }
         }
     }
     @Published public private(set) var battery: BatteryStatus?
@@ -53,10 +54,16 @@ public final class HeadphonesController: ObservableObject {
     @Published public private(set) var speakToChatConfig: SpeakToChatConfigState?
     @Published public private(set) var automaticPowerOff: AutomaticPowerOffMode?
     @Published public private(set) var pauseWhenTakenOff: Bool?
+    /// What one press of the NC/AMB button switches between. Nil until reported.
+    @Published public private(set) var noiseControlCycle: NoiseControlCycle?
     @Published public private(set) var equalizer: EqualizerState?
     @Published public private(set) var listeningMode: ListeningMode?
     @Published public private(set) var bgmRoomSize: BGMRoomSize?
     @Published public private(set) var devices: [MultipointDevice]?
+
+    /// Presses of the NC/AMB button, as they happen.
+    public let buttonPresses = PassthroughSubject<ButtonPress, Never>()
+    private var lastReceived: SonyMessage?
 
     /// Raw BGM/cinema flags as last reported; listeningMode is derived from them.
     private var bgmEnabled = false
@@ -347,6 +354,19 @@ public final class HeadphonesController: ObservableObject {
         }
     }
 
+    /// Turns Noise Cancelling or Ambient Sound off, or the one that was on last back on. A
+    /// mode that isn't known yet is Noise Cancelling or Off, and is taken as on.
+    public func toggleNoiseControl() {
+        guard var state = ambientSound else { return }
+        if state.mode == .off {
+            state.mode = defaults.string(forKey: "lastActiveNoiseControl")
+                .flatMap(AmbientSoundMode.init(rawValue:)) ?? .noiseCancelling
+        } else {
+            state.mode = .off
+        }
+        setAmbientSound(state)
+    }
+
     /// Volume is heard while it is dragged, so unlike the other sliders this one follows
     /// along instead of waiting for it to rest. At most one write is outstanding, and it
     /// is followed by wherever the slider has got to since, so nothing piles up.
@@ -392,6 +412,14 @@ public final class HeadphonesController: ObservableObject {
     public func setPauseWhenTakenOff(_ enabled: Bool) {
         pauseWhenTakenOff = enabled
         enqueue(SonyCommands.buildPauseWhenTakenOffSet(enabled))
+    }
+
+    public func setNoiseControlCycle(_ cycle: NoiseControlCycle) {
+        guard cycle != noiseControlCycle else { return }
+        noiseControlCycle = cycle
+        enqueue(SonyCommands.buildNoiseControlCycleSet(cycle))
+        // The headphones can refuse, so show what they ended up with.
+        enqueue(SonyCommands.buildNoiseControlCycleGet())
     }
 
     /// Writes a custom equalizer curve, coalescing rapid changes.
@@ -458,6 +486,14 @@ public final class HeadphonesController: ObservableObject {
         enqueue(SonyCommands.buildDeviceListGet(), type: .command2)
     }
 
+    /// Whether the headphones are playing from a connected device other than this Mac.
+    public var isPlayingFromAnotherDevice: Bool {
+        guard let source = devices?.first(where: \.isPlayback),
+              let own = connection.localAddress else { return false }
+        func digits(_ address: String) -> String { address.lowercased().filter(\.isHexDigit) }
+        return digits(source.macAddress) != digits(own)
+    }
+
     // MARK: - Connection events
 
     private func resetSessionState() {
@@ -465,6 +501,7 @@ public final class HeadphonesController: ObservableObject {
         stopPendingWork()
         connectedSince = nil
         hasListeningModeReport = false
+        lastReceived = nil
         didApplyAmbientSoundOnConnect = false
         initRetryCount = 0
         initialStateTimedOut = false
@@ -476,6 +513,7 @@ public final class HeadphonesController: ObservableObject {
         speakToChatConfig = nil
         automaticPowerOff = nil
         pauseWhenTakenOff = nil
+        noiseControlCycle = nil
         equalizer = nil
         listeningMode = nil
         bgmRoomSize = nil
@@ -569,7 +607,13 @@ public final class HeadphonesController: ObservableObject {
 
         rawMessageHandler?(message.type, message.payload)
 
+        // The headphones send a message again if its ACK got lost. That is harmless for
+        // state, but a repeated press would undo itself.
+        let isRepeat = message == lastReceived
+        lastReceived = message
+
         guard let event = SonyEventDecoder.decode(payload: message.payload, messageType: message.type) else { return }
+        if case .buttonPress = event, isRepeat { return }
         apply(event)
     }
 
@@ -640,6 +684,10 @@ public final class HeadphonesController: ObservableObject {
             updateListeningMode()
         case .deviceList(let list):
             devices = list
+        case .buttonPress(let press):
+            buttonPresses.send(press)
+        case .noiseControlCycle(let cycle):
+            noiseControlCycle = cycle
         }
     }
 
@@ -678,6 +726,8 @@ public final class HeadphonesController: ObservableObject {
         enqueue(SonyCommands.buildBGMModeGet())
         enqueue(SonyCommands.buildUpmixCinemaGet())
         enqueue(SonyCommands.buildDeviceListGet(), type: .command2)
+        enqueue(SonyCommands.buildOperationLogEnable())
+        enqueue(SonyCommands.buildNoiseControlCycleGet())
     }
 
     // MARK: - Outbound queue
