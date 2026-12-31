@@ -58,6 +58,10 @@ public final class HeadphonesController: ObservableObject {
     @Published public private(set) var bgmRoomSize: BGMRoomSize?
     @Published public private(set) var devices: [MultipointDevice]?
 
+    /// Gestures made on the touch panel, as they happen.
+    public let gestures = PassthroughSubject<HeadphoneGesture, Never>()
+    private var lastReceived: SonyMessage?
+
     /// Raw BGM/cinema flags as last reported; listeningMode is derived from them.
     private var bgmEnabled = false
     private var cinemaEnabled = false
@@ -347,6 +351,14 @@ public final class HeadphonesController: ObservableObject {
         }
     }
 
+    /// Switches between Noise Cancelling and Ambient Sound. From Off, or a mode that isn't
+    /// known yet, it goes to Ambient Sound.
+    public func toggleAmbientSound() {
+        guard var state = ambientSound else { return }
+        state.mode = state.mode == .ambientSound ? .noiseCancelling : .ambientSound
+        setAmbientSound(state)
+    }
+
     /// Volume is heard while it is dragged, so unlike the other sliders this one follows
     /// along instead of waiting for it to rest. At most one write is outstanding, and it
     /// is followed by wherever the slider has got to since, so nothing piles up.
@@ -458,6 +470,14 @@ public final class HeadphonesController: ObservableObject {
         enqueue(SonyCommands.buildDeviceListGet(), type: .command2)
     }
 
+    /// Whether the headphones are playing from a connected device other than this Mac.
+    public var isPlayingFromAnotherDevice: Bool {
+        guard let source = devices?.first(where: \.isPlayback),
+              let own = connection.localAddress else { return false }
+        func digits(_ address: String) -> String { address.lowercased().filter(\.isHexDigit) }
+        return digits(source.macAddress) != digits(own)
+    }
+
     // MARK: - Connection events
 
     private func resetSessionState() {
@@ -465,6 +485,7 @@ public final class HeadphonesController: ObservableObject {
         stopPendingWork()
         connectedSince = nil
         hasListeningModeReport = false
+        lastReceived = nil
         didApplyAmbientSoundOnConnect = false
         initRetryCount = 0
         initialStateTimedOut = false
@@ -569,7 +590,13 @@ public final class HeadphonesController: ObservableObject {
 
         rawMessageHandler?(message.type, message.payload)
 
+        // The headphones send a message again if its ACK got lost. That is harmless for
+        // state, but a repeated gesture would undo itself.
+        let isRepeat = message == lastReceived
+        lastReceived = message
+
         guard let event = SonyEventDecoder.decode(payload: message.payload, messageType: message.type) else { return }
+        if case .gesture = event, isRepeat { return }
         apply(event)
     }
 
@@ -640,6 +667,8 @@ public final class HeadphonesController: ObservableObject {
             updateListeningMode()
         case .deviceList(let list):
             devices = list
+        case .gesture(let gesture):
+            gestures.send(gesture)
         }
     }
 
@@ -678,6 +707,7 @@ public final class HeadphonesController: ObservableObject {
         enqueue(SonyCommands.buildBGMModeGet())
         enqueue(SonyCommands.buildUpmixCinemaGet())
         enqueue(SonyCommands.buildDeviceListGet(), type: .command2)
+        enqueue(SonyCommands.buildOperationLogEnable())
     }
 
     // MARK: - Outbound queue

@@ -29,6 +29,7 @@
 | Speak-to-Chat (sensitivity + resume timing) | ✅ |
 | Wearing detection (pause when taken off) | ✅ |
 | Automatic power off | ✅ |
+| Touch gestures on the Mac | ✅ optional: choose what a double tap and swiping forward or back do |
 | Menu bar quick controls | ✅ full control without opening the app |
 | Floating desktop widget | ✅ draggable, all-Spaces, remembers position |
 | Menu-bar-only mode | ✅ optional, hides the Dock icon; on by choice, not by default |
@@ -91,6 +92,12 @@ If you would rather it stay out of the way entirely, turn on **Show only in the 
 The headphones hold a single custom curve. Profiles live in the app instead, so you can keep as many as you want: applying one writes its curve into that slot. Shape a curve with the faders (or start from any preset), click **Save Current…**, and give it a name. The **…** button on a profile renames it, overwrites it with the current curve, or deletes it. Profiles also appear in the equalizer menu of the menu bar panel.
 
 Three starters are included (Bass Boost, Vocal, Treble Boost). They are broad tilts shaped by band position, since the headphones don't publish each band's centre frequency; delete them if you don't want them, and they stay deleted.
+
+### Touch gestures
+
+The headphones send their own play, pause and skip commands, but some Macs and players ignore them. If tapping the right ear cup does nothing to your music, turn on **Handle gestures on this Mac** under **Touch Gestures**. You can then choose what a double tap, a swipe forward and a swipe back do: play/pause, next or previous track, switch between Noise Canceling and Ambient Sound, or nothing.
+
+Leave it off if the gestures already work, or each one takes effect twice. The app has to be running and connected, and with a second device connected, media gestures only reach the Mac while the Mac is the one playing. Swiping up and down changes the volume inside the headphones and can't be reassigned.
 
 ### Avoiding permission re-prompts across rebuilds
 

@@ -173,6 +173,25 @@ public enum SonyCommands {
         return Int(payload[2])
     }
 
+    // MARK: - Gestures (operation log)
+    //
+    // The headphones log what is done on them as [0xc9, 0x01, key, value, details], where
+    // key and value are length-prefixed strings. One double tap gives two entries, captured
+    // live: first the effect (no key, value "opPause"), then the gesture itself (key
+    // "keyRDoubleTap", no value). Only the second kind is a gesture.
+
+    static func buildOperationLogEnable() -> [UInt8] {
+        [Opcode.logSetStatus, Subtype.operationLog, 0x00] // 0x00 = enabled
+    }
+
+    static func decodeGesture(_ payload: [UInt8]) -> HeadphoneGesture? {
+        guard payload.count > 3, payload[0] == Opcode.logNotifyParam,
+              payload[1] == Subtype.operationLog else { return nil }
+        let end = 3 + Int(payload[2])
+        guard payload.count >= end else { return nil }
+        return HeadphoneGesture(rawValue: String(decoding: payload[3..<end], as: UTF8.self))
+    }
+
     // MARK: - Equalizer (presets)
     //
     // The XM6 answers the EQEBB family only for inquired type 0x04

@@ -14,6 +14,7 @@ public enum HeadphonesEvent: Sendable {
     case bgmMode(enabled: Bool, roomSize: BGMRoomSize)
     case upmixCinema(Bool)
     case deviceList([MultipointDevice])
+    case gesture(HeadphoneGesture)
 }
 
 /// Dispatches an incoming payload to the right decoder.
@@ -51,6 +52,9 @@ public enum SonyEventDecoder {
         }
         if let volume = SonyCommands.decodeVolume(payload) {
             return .volume(volume)
+        }
+        if let gesture = SonyCommands.decodeGesture(payload) {
+            return .gesture(gesture)
         }
         if SonyCommands.isAutomaticPowerOffReply(opcode: opcode),
            let mode = SonyCommands.decodeAutomaticPowerOff(payload) {

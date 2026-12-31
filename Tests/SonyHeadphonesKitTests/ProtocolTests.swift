@@ -59,4 +59,22 @@ struct ProtocolTests {
     @Test func truncatedDeviceListIsRejected() {
         #expect(SonyCommands.decodeDeviceList([0x37, 0x02, 2, 0x35, 0x30]) == nil)
     }
+
+    @Test(arguments: [
+        ("c9010d6b657952446f75626c655461700000", HeadphoneGesture.doubleTap),
+        ("c9010e6b6579525269676874466c69636b0000", .swipeForward),
+        ("c9010d6b6579524c656674466c69636b0000", .swipeBack),
+        ("c9010b6b6579525570466c69636b0000", .swipeUp),
+        ("c9010d6b657952446f776e466c69636b0000", .swipeDown),
+        ("c90100076f70506175736500", nil), // the effect of a double tap, not the tap
+        ("c9010d6b6579", nil), // cut short
+    ] as [(String, HeadphoneGesture?)])
+    func gestures(hex: String, gesture: HeadphoneGesture?) { // the complete ones captured
+        #expect(SonyCommands.decodeGesture(bytes(hex)) == gesture)
+    }
+}
+
+func bytes(_ hex: String) -> [UInt8] {
+    let digits = Array(hex)
+    return stride(from: 0, to: digits.count, by: 2).compactMap { UInt8(String(digits[$0...($0 + 1)]), radix: 16) }
 }
