@@ -66,6 +66,7 @@ struct ProtocolTests {
         ("c9010d6b6579524c656674466c69636b0000", .swipeBack),
         ("c9010b6b6579525570466c69636b0000", .swipeUp),
         ("c9010d6b657952446f776e466c69636b0000", .swipeDown),
+        ("c901086b657952486f6c640000", .hold),
         ("c90100076f70506175736500", nil), // the effect of a double tap, not the tap
         ("c9010d6b6579", nil), // cut short
     ] as [(String, HeadphoneGesture?)])

@@ -15,6 +15,7 @@ public enum HeadphonesEvent: Sendable {
     case upmixCinema(Bool)
     case deviceList([MultipointDevice])
     case gesture(HeadphoneGesture)
+    case holdAssistant(HoldAssistant)
 }
 
 /// Dispatches an incoming payload to the right decoder.
@@ -63,6 +64,9 @@ public enum SonyEventDecoder {
         if SonyCommands.isPauseWhenTakenOffReply(opcode: opcode),
            let enabled = SonyCommands.decodePauseWhenTakenOff(payload) {
             return .pauseWhenTakenOff(enabled)
+        }
+        if let assistant = SonyCommands.decodeHoldAssistant(payload) {
+            return .holdAssistant(assistant)
         }
         if SonyCommands.isSpeakToChatEnabledReply(opcode: opcode),
            let enabled = SonyCommands.decodeSpeakToChatEnabled(payload) {

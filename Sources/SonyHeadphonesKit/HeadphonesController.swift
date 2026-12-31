@@ -53,6 +53,8 @@ public final class HeadphonesController: ObservableObject {
     @Published public private(set) var speakToChatConfig: SpeakToChatConfigState?
     @Published public private(set) var automaticPowerOff: AutomaticPowerOffMode?
     @Published public private(set) var pauseWhenTakenOff: Bool?
+    /// Nil until reported, or when set to something this app doesn't know.
+    @Published public private(set) var holdAssistant: HoldAssistant?
     @Published public private(set) var equalizer: EqualizerState?
     @Published public private(set) var listeningMode: ListeningMode?
     @Published public private(set) var bgmRoomSize: BGMRoomSize?
@@ -406,6 +408,14 @@ public final class HeadphonesController: ObservableObject {
         enqueue(SonyCommands.buildPauseWhenTakenOffSet(enabled))
     }
 
+    public func setHoldAssistant(_ assistant: HoldAssistant) {
+        guard assistant != holdAssistant else { return }
+        holdAssistant = assistant
+        enqueue(SonyCommands.buildHoldAssistantSet(assistant))
+        // The headphones can refuse, so show what they ended up with.
+        enqueue(SonyCommands.buildHoldAssistantGet())
+    }
+
     /// Writes a custom equalizer curve, coalescing rapid changes.
     ///
     /// Slider drags produce a continuous stream of values, and the protocol is
@@ -497,6 +507,7 @@ public final class HeadphonesController: ObservableObject {
         speakToChatConfig = nil
         automaticPowerOff = nil
         pauseWhenTakenOff = nil
+        holdAssistant = nil
         equalizer = nil
         listeningMode = nil
         bgmRoomSize = nil
@@ -669,6 +680,8 @@ public final class HeadphonesController: ObservableObject {
             devices = list
         case .gesture(let gesture):
             gestures.send(gesture)
+        case .holdAssistant(let assistant):
+            holdAssistant = assistant
         }
     }
 
@@ -708,6 +721,7 @@ public final class HeadphonesController: ObservableObject {
         enqueue(SonyCommands.buildUpmixCinemaGet())
         enqueue(SonyCommands.buildDeviceListGet(), type: .command2)
         enqueue(SonyCommands.buildOperationLogEnable())
+        enqueue(SonyCommands.buildHoldAssistantGet())
     }
 
     // MARK: - Outbound queue

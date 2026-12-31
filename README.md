@@ -30,6 +30,7 @@
 | Wearing detection (pause when taken off) | ✅ |
 | Automatic power off | ✅ |
 | Touch gestures on the Mac | ✅ optional: choose what a double tap and swiping forward or back do |
+| Press and hold | ✅ Siri, Google Assistant, an action on the Mac, or nothing |
 | Menu bar quick controls | ✅ full control without opening the app |
 | Floating desktop widget | ✅ draggable, all-Spaces, remembers position |
 | Menu-bar-only mode | ✅ optional, hides the Dock icon; on by choice, not by default |
@@ -97,7 +98,9 @@ Three starters are included (Bass Boost, Vocal, Treble Boost). They are broad ti
 
 The headphones send their own play, pause and skip commands, but some Macs and players ignore them. If tapping the right ear cup does nothing to your music, turn on **Handle gestures on this Mac** under **Touch Gestures**. You can then choose what a double tap, a swipe forward and a swipe back do: play/pause, next or previous track, switch between Noise Canceling and Ambient Sound, or nothing.
 
-Leave it off if the gestures already work, or each one takes effect twice. The app has to be running and connected, and with a second device connected, media gestures only reach the Mac while the Mac is the one playing. Swiping up and down changes the volume inside the headphones and can't be reassigned.
+Leave it off if the gestures already work, or each one takes effect twice. The app has to be running and connected, and with a second device connected, media gestures only reach the Mac while the Mac is the one playing. **Press and hold** starts Siri unless you change it. To turn that off, pick **Do Nothing**, or any of the actions above if the Mac handles gestures. The headphones store whether holding starts an assistant, so this also applies to your phone.
+
+Swiping up and down changes the volume inside the headphones and can't be reassigned.
 
 ### Avoiding permission re-prompts across rebuilds
 

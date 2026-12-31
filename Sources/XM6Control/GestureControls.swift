@@ -56,7 +56,7 @@ final class GestureControls: ObservableObject {
         case .doubleTap: return .playPause
         case .swipeForward: return .nextTrack
         case .swipeBack: return .previousTrack
-        case .swipeUp, .swipeDown: return .nothing
+        case .swipeUp, .swipeDown, .hold: return .nothing
         }
     }
 
@@ -64,8 +64,36 @@ final class GestureControls: ObservableObject {
         chosen[gesture.rawValue] = action.rawValue
     }
 
+    // MARK: - Press and hold
+
+    /// Holding the panel either starts an assistant, which the headphones do themselves, or
+    /// leaves the gesture to this Mac. One menu covers both.
+    enum HoldChoice: Hashable {
+        case assistant(HoldAssistant)
+        case action(GestureAction)
+    }
+
+    /// Nil until the headphones have said what holding does.
+    var holdChoice: HoldChoice? {
+        guard let assistant = controller.holdAssistant else { return nil }
+        guard assistant == .none else { return .assistant(assistant) }
+        return .action(isEnabled ? action(for: .hold) : .nothing)
+    }
+
+    func setHoldChoice(_ choice: HoldChoice) {
+        switch choice {
+        case .assistant(let assistant):
+            controller.setHoldAssistant(assistant)
+        case .action(let action):
+            setAction(action, for: .hold)
+            controller.setHoldAssistant(.none)
+        }
+    }
+
     private func perform(_ gesture: HeadphoneGesture) {
         guard isEnabled else { return }
+        // The hold is reported even when it started an assistant.
+        if gesture == .hold, controller.holdAssistant != HoldAssistant.none { return }
         switch action(for: gesture) {
         case .playPause: sendMedia(.togglePlayPause)
         case .nextTrack: sendMedia(.nextTrack)

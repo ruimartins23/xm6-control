@@ -192,6 +192,26 @@ public enum SonyCommands {
         return HeadphoneGesture(rawValue: String(decoding: payload[3..<end], as: UTF8.self))
     }
 
+    // MARK: - Hold assistant (SYSTEM family, type 0x04)
+    //
+    // Verified on a live XM6: it offers 0x34, 0x30, 0x31 and 0xff, and after writing
+    // `f8 04 ff` holding the panel no longer starts Siri but is still logged as a gesture.
+
+    static func buildHoldAssistantGet() -> [UInt8] {
+        [Opcode.buttonModeFamilyGet, Subtype.holdAssistant]
+    }
+
+    static func buildHoldAssistantSet(_ assistant: HoldAssistant) -> [UInt8] {
+        [Opcode.buttonModeFamilySet, Subtype.holdAssistant, assistant.rawValue]
+    }
+
+    static func decodeHoldAssistant(_ payload: [UInt8]) -> HoldAssistant? {
+        guard payload.count == 3, payload[1] == Subtype.holdAssistant,
+              payload[0] == Opcode.buttonModeFamilyRet || payload[0] == Opcode.buttonModeFamilyNotify
+        else { return nil }
+        return HoldAssistant(rawValue: payload[2])
+    }
+
     // MARK: - Equalizer (presets)
     //
     // The XM6 answers the EQEBB family only for inquired type 0x04

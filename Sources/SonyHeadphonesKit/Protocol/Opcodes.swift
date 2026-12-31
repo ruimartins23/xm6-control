@@ -95,6 +95,7 @@ enum Subtype {
     static let pauseWhenTakenOff: UInt8 = 0x01
     static let musicVolume: UInt8 = 0x20
     static let operationLog: UInt8 = 0x01
+    static let holdAssistant: UInt8 = 0x04
     static let speakToChatEnabled: UInt8 = 0x0c
     static let speakToChatConfig: UInt8 = 0x0c
     static let automaticPowerOffDuration: UInt8 = 0x05

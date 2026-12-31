@@ -274,4 +274,36 @@ struct SessionTests {
             headphones.payloads(opcode: 0x68) == [[0x68, 0x17, 1, 1, 1, 0, 0x0c], [0x68, 0x17, 1, 1, 0, 0, 0x0c]]
         })
     }
+
+    @Test func holdAssistantIsReadAndSwitchedOff() async {
+        var assistant: UInt8 = 0x30
+        let (controller, headphones) = await connected {
+            $0.reply = { payload in
+                guard payload.count > 1, payload[1] == 0x04 else { return nil }
+                switch payload[0] {
+                case 0xf6: return [0xf7, 0x04, assistant]
+                case 0xf8:
+                    assistant = payload[2]
+                    return [0xf9, 0x04, assistant]
+                default: return nil
+                }
+            }
+        }
+        #expect(await eventually { controller.holdAssistant == .device })
+        #expect(headphones.payloads(opcode: 0xf8).isEmpty)
+
+        controller.setHoldAssistant(.none)
+        #expect(await eventually { headphones.payloads(opcode: 0xf8) == [[0xf8, 0x04, 0xff]] })
+        await pause(0.1)
+        #expect(controller.holdAssistant == HoldAssistant.none)
+    }
+
+    @Test func refusedHoldAssistantShowsWhatTheHeadphonesKept() async {
+        let (controller, _) = await connected {
+            $0.reply = { $0 == [0xf6, 0x04] ? [0xf7, 0x04, 0x30] : nil }
+        }
+        _ = await eventually { controller.holdAssistant == .device }
+        controller.setHoldAssistant(.none)
+        #expect(await eventually { controller.holdAssistant == .device })
+    }
 }
