@@ -225,4 +225,85 @@ struct SessionTests {
         #expect(controller.connectionState == .disconnected)
         #expect(headphones.connectCount == 1)
     }
+
+    // MARK: Gestures
+
+    @Test func oneDoubleTapIsOneGestureEvenWhenResent() async {
+        let (controller, headphones) = await connected()
+        var seen: [HeadphoneGesture] = []
+        let subscription = controller.gestures.sink { seen.append($0) }
+        defer { subscription.cancel() }
+        let effect = bytes("c90100076f70506175736500")
+        let tap = bytes("c9010d6b657952446f75626c655461700000")
+
+        headphones.report(effect, sequence: 0)
+        headphones.report(tap, sequence: 1)
+        headphones.report(tap, sequence: 1) // its ACK got lost
+        await pause(0.1)
+        #expect(seen == [.doubleTap])
+
+        headphones.report(effect, sequence: 0)
+        headphones.report(tap, sequence: 1)
+        #expect(await eventually { seen == [.doubleTap, .doubleTap] })
+    }
+
+    @Test func knowsWhenAnotherDeviceIsPlaying() async {
+        let (controller, headphones) = await connected()
+        #expect(!controller.isPlayingFromAnotherDevice) // no list yet
+
+        func list(playing: UInt8) -> [UInt8] {
+            [0x37, 0x02, 2]
+                + Array("AA:BB:CC:DD:EE:01".utf8) + [1, 0, 0, 0, 3] + Array("Mac".utf8)
+                + Array("AA:BB:CC:DD:EE:02".utf8) + [2, 0, 0, 0, 5] + Array("Phone".utf8)
+                + [playing]
+        }
+        headphones.report(list(playing: 2), type: .command2)
+        #expect(await eventually { controller.isPlayingFromAnotherDevice })
+        headphones.report(list(playing: 1), type: .command2)
+        #expect(await eventually { !controller.isPlayingFromAnotherDevice })
+    }
+
+    @Test func toggleSwitchesBetweenNoiseCancellingAndAmbient() async {
+        let (controller, headphones) = await connected()
+        controller.toggleAmbientSound() // nothing known yet, so nothing to switch
+        headphones.report([0x69, 0x19, 1, 1, 0, 0, 0x0c, 0, 0])
+        _ = await eventually { controller.ambientSound != nil }
+        controller.toggleAmbientSound()
+        controller.toggleAmbientSound()
+        #expect(await eventually {
+            headphones.payloads(opcode: 0x68) == [[0x68, 0x17, 1, 1, 1, 0, 0x0c], [0x68, 0x17, 1, 1, 0, 0, 0x0c]]
+        })
+    }
+
+    @Test func holdAssistantIsReadAndSwitchedOff() async {
+        var assistant: UInt8 = 0x30
+        let (controller, headphones) = await connected {
+            $0.reply = { payload in
+                guard payload.count > 1, payload[1] == 0x04 else { return nil }
+                switch payload[0] {
+                case 0xf6: return [0xf7, 0x04, assistant]
+                case 0xf8:
+                    assistant = payload[2]
+                    return [0xf9, 0x04, assistant]
+                default: return nil
+                }
+            }
+        }
+        #expect(await eventually { controller.holdAssistant == .device })
+        #expect(headphones.payloads(opcode: 0xf8).isEmpty)
+
+        controller.setHoldAssistant(.none)
+        #expect(await eventually { headphones.payloads(opcode: 0xf8) == [[0xf8, 0x04, 0xff]] })
+        await pause(0.1)
+        #expect(controller.holdAssistant == HoldAssistant.none)
+    }
+
+    @Test func refusedHoldAssistantShowsWhatTheHeadphonesKept() async {
+        let (controller, _) = await connected {
+            $0.reply = { $0 == [0xf6, 0x04] ? [0xf7, 0x04, 0x30] : nil }
+        }
+        _ = await eventually { controller.holdAssistant == .device }
+        controller.setHoldAssistant(.none)
+        #expect(await eventually { controller.holdAssistant == .device })
+    }
 }

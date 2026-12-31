@@ -7,6 +7,7 @@ final class FakeHeadphones: HeadphonesTransport {
 
     var isOpen = false
     var isLinked = true
+    var localAddress: String? = "aa-bb-cc-dd-ee-01"
     var connectCount = 0
     /// Commands received, ACKs excluded.
     var received: [SonyMessage] = []
@@ -41,8 +42,8 @@ final class FakeHeadphones: HeadphonesTransport {
         push(SonyMessage(type: .ack, sequenceNumber: message.sequenceNumber ^ 1, payload: []))
     }
 
-    func report(_ payload: [UInt8]) {
-        push(SonyMessage(type: .command1, sequenceNumber: 0, payload: payload))
+    func report(_ payload: [UInt8], sequence: UInt8 = 0, type: SonyMessageType = .command1) {
+        push(SonyMessage(type: type, sequenceNumber: sequence, payload: payload))
     }
 
     private func push(_ message: SonyMessage) { onEvent?(.dataReceived(message.encode())) }

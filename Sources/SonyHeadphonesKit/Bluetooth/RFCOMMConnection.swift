@@ -19,6 +19,8 @@ protocol HeadphonesTransport: AnyObject {
     func write(_ bytes: [UInt8])
     /// Whether the Mac has a Bluetooth link to the device, control channel or not.
     func isDeviceConnected(_ address: String) -> Bool
+    /// This Mac's own Bluetooth address.
+    var localAddress: String? { get }
 }
 
 /// A short description of a paired classic-Bluetooth device, for UI display / manual
@@ -106,6 +108,10 @@ public final class RFCOMMConnection: NSObject, HeadphonesTransport {
 
     public func isDeviceConnected(_ address: String) -> Bool {
         Self.device(forAddress: address)?.isConnected() ?? false
+    }
+
+    public var localAddress: String? {
+        IOBluetoothHostController.default()?.addressAsString()
     }
 
     @objc private func deviceLinked(_ notification: IOBluetoothUserNotification!, device: IOBluetoothDevice!) {

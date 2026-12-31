@@ -45,6 +45,10 @@ enum Opcode {
     static let playSetParam: UInt8 = 0xa8
     static let playNotifyParam: UInt8 = 0xa9
 
+    /// LOG family: the operation log, where gestures show up (subtype 0x01).
+    static let logSetStatus: UInt8 = 0xc4
+    static let logNotifyParam: UInt8 = 0xc9
+
     /// PERIPHERAL family — rides frame type 0x0e ("table 2"), not 0x0c.
     static let periGetParam: UInt8 = 0x36
     static let periRetParam: UInt8 = 0x37
@@ -90,6 +94,8 @@ enum Subtype {
     static let ambientSoundStandard: UInt8 = 0x15
     static let pauseWhenTakenOff: UInt8 = 0x01
     static let musicVolume: UInt8 = 0x20
+    static let operationLog: UInt8 = 0x01
+    static let holdAssistant: UInt8 = 0x04
     static let speakToChatEnabled: UInt8 = 0x0c
     static let speakToChatConfig: UInt8 = 0x0c
     static let automaticPowerOffDuration: UInt8 = 0x05

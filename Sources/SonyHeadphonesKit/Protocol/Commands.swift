@@ -173,6 +173,45 @@ public enum SonyCommands {
         return Int(payload[2])
     }
 
+    // MARK: - Gestures (operation log)
+    //
+    // The headphones log what is done on them as [0xc9, 0x01, key, value, details], where
+    // key and value are length-prefixed strings. One double tap gives two entries, captured
+    // live: first the effect (no key, value "opPause"), then the gesture itself (key
+    // "keyRDoubleTap", no value). Only the second kind is a gesture.
+
+    static func buildOperationLogEnable() -> [UInt8] {
+        [Opcode.logSetStatus, Subtype.operationLog, 0x00] // 0x00 = enabled
+    }
+
+    static func decodeGesture(_ payload: [UInt8]) -> HeadphoneGesture? {
+        guard payload.count > 3, payload[0] == Opcode.logNotifyParam,
+              payload[1] == Subtype.operationLog else { return nil }
+        let end = 3 + Int(payload[2])
+        guard payload.count >= end else { return nil }
+        return HeadphoneGesture(rawValue: String(decoding: payload[3..<end], as: UTF8.self))
+    }
+
+    // MARK: - Hold assistant (SYSTEM family, type 0x04)
+    //
+    // Verified on a live XM6: it offers 0x34, 0x30, 0x31 and 0xff, and after writing
+    // `f8 04 ff` holding the panel no longer starts Siri but is still logged as a gesture.
+
+    static func buildHoldAssistantGet() -> [UInt8] {
+        [Opcode.buttonModeFamilyGet, Subtype.holdAssistant]
+    }
+
+    static func buildHoldAssistantSet(_ assistant: HoldAssistant) -> [UInt8] {
+        [Opcode.buttonModeFamilySet, Subtype.holdAssistant, assistant.rawValue]
+    }
+
+    static func decodeHoldAssistant(_ payload: [UInt8]) -> HoldAssistant? {
+        guard payload.count == 3, payload[1] == Subtype.holdAssistant,
+              payload[0] == Opcode.buttonModeFamilyRet || payload[0] == Opcode.buttonModeFamilyNotify
+        else { return nil }
+        return HoldAssistant(rawValue: payload[2])
+    }
+
     // MARK: - Equalizer (presets)
     //
     // The XM6 answers the EQEBB family only for inquired type 0x04
